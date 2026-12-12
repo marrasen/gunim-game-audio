@@ -135,7 +135,8 @@ func TestRetuneKeepsTheNotesPlaying(t *testing.T) {
 }
 
 // TestTheTimbreBrightensANote turns a note's timbre all the way up on a filtered saw: the filter opens two octaves,
-// so the note sounds brighter at the same level, and a patch's own Timbre response turns it up instead.
+// so the note sounds brighter at the same level, and a patch's own Timbre response turns it up instead. Retune
+// takes a patch's new Timbre response.
 func TestTheTimbreBrightensANote(t *testing.T) {
 	dark := &synth.Patch{Osc: []synth.Osc{{Wave: "saw"}}, Filter: synth.Filter{Type: "lp", Cutoff: 400},
 		Amp: synth.Env{Attack: 0.002, Sustain: 1, Release: 0.05}}
@@ -161,6 +162,18 @@ func TestTheTimbreBrightensANote(t *testing.T) {
 	loud.Timbre = &synth.Response{Level: 6}
 	if r := rms(play(&loud, 1)) / rms(plain); math.Abs(r-math.Pow(10, 6.0/20)) > 0.05 {
 		t.Fatalf("with a Level of 6 dB and the timbre up, the note sounds %.3f times as loud", r)
+	}
+	// Retuned to a patch whose Timbre turns nothing up, the held note sounds as without it.
+	in := instrument(t, &loud)
+	in.NoteOn(1, 57, 1, 0)
+	in.Timbre(1, 1)
+	still := loud
+	still.Timbre = &synth.Response{}
+	if !in.Retune(instrument(t, &still)) {
+		t.Fatal("a patch with its Timbre changed is refused")
+	}
+	if r := rms(listen(in, 0.3)[synth.Rate/10:]) / rms(plain); math.Abs(r-1) > 0.05 {
+		t.Fatalf("retuned to a Timbre of nothing, the note sounds %.3f times as loud", r)
 	}
 }
 

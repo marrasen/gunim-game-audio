@@ -931,7 +931,7 @@ func (in *Instrument) Retune(next *Instrument) bool {
 		return false
 	}
 	live := in.p.live
-	live.modR, live.pressR = next.p.live.modR, next.p.live.pressR
+	live.modR, live.pressR, live.timbR = next.p.live.modR, next.p.live.pressR, next.p.live.timbR
 	in.orig, in.src = next.orig, next.src
 	*in.p = *next.p
 	in.p.src, in.p.live = &in.src, live

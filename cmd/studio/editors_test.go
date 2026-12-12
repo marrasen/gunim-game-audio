@@ -210,7 +210,7 @@ func TestEditorsRenderWhatTheyShow(t *testing.T) {
 	if !ok {
 		t.Fatal("the cutoff knob is not on screen")
 	}
-	c := geomPt((at.Min.X+at.Max.X)/2, (at.Min.Y+at.Max.Y)/2)
+	c := h.inPatch(at)
 	h.w.Input(input.PointerDown{Pos: c, Clicks: 1, Time: time.Now()})
 	h.w.Input(input.PointerMove{Pos: c.Add(geomPt(0, -40)), Time: time.Now()})
 	h.w.Input(input.PointerUp{Pos: c.Add(geomPt(0, -40)), Time: time.Now()})

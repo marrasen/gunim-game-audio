@@ -53,9 +53,17 @@ func (h *harness) boundsOf(n gunim.Node) (geom.Rect, bool) {
 
 func geomPt(x, y float32) geom.Point { return geom.Pt(x, y) }
 
+// inPatch returns the middle of the part of r the patch editor's page shows.
+func (h *harness) inPatch(r geom.Rect) geom.Point {
+	if page, ok := h.boundsOf(h.v.patch.Scroll); ok {
+		r.Min.Y, r.Max.Y = max(r.Min.Y, page.Min.Y), min(r.Max.Y, page.Max.Y)
+	}
+	return r.Center()
+}
+
 func newHarness(t *testing.T, song string) *harness {
 	t.Helper()
-	h := &harness{t: t, w: gunimtest.New(t, geom.Sz(1500, 1200), widget.NewSurface())}
+	h := &harness{t: t, w: gunimtest.New(t, geom.Sz(1500, 940), widget.NewSurface())}
 	h.w.RegisterTheme(widget.Dark())
 	gunim.RegisterView(h.w, "studio", func(s Studio) *root {
 		h.v = buildView(s)
@@ -673,7 +681,7 @@ func TestTheWheelScrollsThePageUnlessAKnobIsMeant(t *testing.T) {
 	if !ok {
 		t.Fatal("the cutoff knob is not on screen")
 	}
-	mid := func(r geom.Rect) geom.Point { return geomPt((r.Min.X+r.Max.X)/2, (r.Min.Y+r.Max.Y)/2) }
+	mid := h.inPatch
 	before := num(h.s.song, k.path())
 	drain := func() (sent bool) {
 		for {

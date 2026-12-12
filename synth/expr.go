@@ -45,9 +45,10 @@ func shiftVowel(v byte, steps float32) byte {
 	return vowelOrder[min(max(j, 0), len(vowelOrder)-1)]
 }
 
-// express works out what the controllers and the note's timbre do to the voice this control
-// step: the semitones the vibrato swings it by, the octaves it
-// brightens by, the factor on its level, and the steps its vowel moves.
+// express works out what the controllers and the note's timbre do to
+// the voice this control step: the semitones the vibrato swings it by,
+// the octaves it brightens by, the factor on its level, and the steps
+// its vowel moves.
 func (v *voice) express(lc *liveCtl) (pitch, bright, level, vowel float32) {
 	mod := min(max(v.mod+lc.mod, 0), 1)
 	press := min(max(v.press+lc.press, 0), 1)

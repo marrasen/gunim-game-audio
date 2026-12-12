@@ -152,7 +152,7 @@ func (p *Patch) Responses() (mod, pressure Response) {
 
 // TimbreResponse returns how the patch answers a note's timbre: its own Timbre where set, or else by opening the
 // filter, or turning up an fm wave's index, by 2 octaves, and moving a sung vowel a step. A patch with neither,
-// and a drum kit, answers nothing.
+// and a drum kit, answers nothing. A timbre of 0 leaves the sound as the patch has it.
 func (p *Patch) TimbreResponse() Response {
 	if p.Timbre != nil {
 		return *p.Timbre
