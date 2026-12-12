@@ -276,7 +276,7 @@ func (v *view) update(s Studio, u *gunim.UI) {
 			for i := range labels {
 				labels[i] = strconv.Itoa(i + 1)
 			}
-			v.tiers.Items = labels
+			v.tiers.SetItems(widget.SegmentedLabels(labels...), u)
 			v.shown = s.Tiers
 		}
 		v.tierLabel.Text = "Tier"
@@ -284,7 +284,7 @@ func (v *view) update(s Studio, u *gunim.UI) {
 			v.tiers.SetSelected(s.Tier-1, u)
 		}
 	} else if v.shown != 0 {
-		v.tiers.Items = []string{"wanders"}
+		v.tiers.SetItems(widget.SegmentedLabels("wanders"), u)
 		v.tierLabel.Text = "Parts"
 		v.shown = 0
 		// The one label is the one chosen: the last song's tier would

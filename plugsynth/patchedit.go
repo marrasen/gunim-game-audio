@@ -387,8 +387,8 @@ func (e *patchEditor) build() {
 			add(c)
 			e.flow.keys[len(e.flow.keys)-1] = fmt.Sprintf("lfo %d", e.lfoIDs[i])
 		}
-		add(e.voiceCard(), e.playCard(), e.answerCard("MOD WHEEL", false), e.answerCard("PRESSURE", true),
-			e.chipCard(), e.arpCard())
+		add(e.voiceCard(), e.playCard(), e.answerCard("MOD WHEEL", answerMod), e.answerCard("PRESSURE", answerPressure),
+			e.answerCard("TIMBRE", answerTimbre), e.chipCard(), e.arpCard())
 	}
 }
 
@@ -680,29 +680,40 @@ func (e *patchEditor) playCard() *plugui.Section {
 	return sec.Add(slide, 76)
 }
 
-// answerCard is how the patch answers the mod wheel, or the key's
-// pressure: as its kind does until a knob is turned, which writes all
-// four.
-func (e *patchEditor) answerCard(name string, pressure bool) *plugui.Section {
-	at := func(pt *synth.Patch) *synth.Response {
-		mod, press := pt.Responses()
-		if pressure {
-			if pt.Pressure == nil {
-				pt.Pressure = &press
-			}
-			return pt.Pressure
-		}
-		if pt.Mod == nil {
-			pt.Mod = &mod
-		}
-		return pt.Mod
-	}
+// answer is a controller a patch answers: the mod wheel, the key's pressure or the note's timbre.
+type answer int
+
+const (
+	answerMod answer = iota
+	answerPressure
+	answerTimbre
+)
+
+// answerCard is how the patch answers controller c: as its kind does until a knob is turned, which writes all four.
+func (e *patchEditor) answerCard(name string, c answer) *plugui.Section {
 	read := func(pt *synth.Patch) synth.Response {
 		mod, press := pt.Responses()
-		if pressure {
+		switch c {
+		case answerPressure:
 			return press
+		case answerTimbre:
+			return pt.TimbreResponse()
 		}
 		return mod
+	}
+	at := func(pt *synth.Patch) *synth.Response {
+		r := read(pt)
+		f := &pt.Mod
+		switch c {
+		case answerPressure:
+			f = &pt.Pressure
+		case answerTimbre:
+			f = &pt.Timbre
+		}
+		if *f == nil {
+			*f = &r
+		}
+		return *f
 	}
 	f := func(n string, lo, hi float64, field func(*synth.Response) *float64) knobSpec {
 		return k(n, lo, hi, 0, func(pt *synth.Patch) float64 { r := read(pt); return *field(&r) },

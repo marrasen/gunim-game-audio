@@ -55,7 +55,7 @@ func geomPt(x, y float32) geom.Point { return geom.Pt(x, y) }
 
 func newHarness(t *testing.T, song string) *harness {
 	t.Helper()
-	h := &harness{t: t, w: gunimtest.New(t, geom.Sz(1500, 940), widget.NewSurface())}
+	h := &harness{t: t, w: gunimtest.New(t, geom.Sz(1500, 1200), widget.NewSurface())}
 	h.w.RegisterTheme(widget.Dark())
 	gunim.RegisterView(h.w, "studio", func(s Studio) *root {
 		h.v = buildView(s)
@@ -315,8 +315,8 @@ func TestAWanderSongShowsItsOneLabelChosen(t *testing.T) {
 	h.settle()
 	h.do(SongChosen{Song: slices.Index(h.s.state().Songs, "Compass Rose")})
 	h.settle()
-	if got := h.v.tiers.Selected(); got != 0 || !slices.Equal(h.v.tiers.Items, []string{"wanders"}) {
-		t.Errorf("Compass Rose's tiers show %v, %d chosen", h.v.tiers.Items, got)
+	if items, got := h.v.tiers.Items(), h.v.tiers.Selected(); got != 0 || len(items) != 1 || items[0].Label != "wanders" {
+		t.Errorf("Compass Rose's tiers show %v, %d chosen", items, got)
 	}
 }
 

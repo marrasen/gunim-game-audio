@@ -84,10 +84,10 @@ type liveNote struct {
 	// age is the voice's age, as it took the note; for a SoundFont
 	// patch's note, the note its voices play, as they count it.
 	age uint64
-	// n is the note as struck, bend how far it is bent, and mod and
-	// press its controllers, for a mono patch to go back to it.
-	n                note
-	bend, mod, press float32
+	// n is the note as struck, bend how far it is bent, and mod, press
+	// and timbre its controllers, for a mono patch to go back to it.
+	n                        note
+	bend, mod, press, timbre float32
 	// turn is the note's turn, as NoteOnTurn took it.
 	turn int64
 	// sustained says its NoteOff came while the pedal held it.
@@ -167,7 +167,7 @@ func NewInstrument(p *Patch) (*Instrument, error) {
 	}
 	in.p = c
 	mod, press := in.src.Responses()
-	c.live = &liveCtl{lfoRate: 1, lfoDepth: 1, modR: mod, pressR: press}
+	c.live = &liveCtl{lfoRate: 1, lfoDepth: 1, modR: mod, pressR: press, timbR: in.src.TimbreResponse()}
 	in.ctx = renderCtx{beatHz: 2, carry: true, l: make([]float32, control), r: make([]float32, control)}
 	if c.kind == kindFont {
 		// A note may play a region for each side, and a layer or two:
@@ -498,7 +498,7 @@ func (in *Instrument) back(i int) bool {
 	}
 	to := &in.held[j]
 	v := in.voice(to.n, to.live)
-	v.bend, v.mod, v.press = to.bend, to.mod, to.press
+	v.bend, v.mod, v.press, v.timbre = to.bend, to.mod, to.press, to.timbre
 	to.v, to.age = v, v.age
 	copy(in.held[i:in.n], in.held[i+1:in.n])
 	in.n--
@@ -558,6 +558,23 @@ func (in *Instrument) pressure(id int32, value float64, live bool) {
 		h.press = float32(min(max(value, 0), 1))
 		if h.v != nil && h.v.on && h.v.age == h.age {
 			h.v.press = h.press
+		}
+	}
+}
+
+// Timbre moves note id's timbre, MPE's CC74, to value, from 0 to 1, from now on, as Bend finds the note; the
+// patch answers it as its TimbreResponse says.
+func (in *Instrument) Timbre(id int32, value float64) { in.timbre(id, value, false) }
+
+// LiveTimbre moves the timbre of note id of the live part, as Timbre does the song's.
+func (in *Instrument) LiveTimbre(id int32, value float64) { in.timbre(id, value, true) }
+
+// timbre moves the timbre of note id of the part live says, as Timbre does.
+func (in *Instrument) timbre(id int32, value float64, live bool) {
+	if h := in.control(id, live); h != nil {
+		h.timbre = float32(min(max(value, 0), 1))
+		if h.v != nil && h.v.on && h.v.age == h.age {
+			h.v.timbre = h.timbre
 		}
 	}
 }
@@ -780,6 +797,9 @@ func (in *Instrument) Pass(to *Instrument) {
 		}
 		if h.press != 0 {
 			to.pressure(h.id, float64(h.press), h.live)
+		}
+		if h.timbre != 0 {
+			to.timbre(h.id, float64(h.timbre), h.live)
 		}
 		if h.sustained {
 			to.noteOff(h.id, h.live)

@@ -225,9 +225,9 @@ func (v *view) update(s Lab, u *gunim.UI) {
 			slot.sw.which = -1
 		}
 	}
-	v.add.Title = "Add a layer"
+	v.add.Label = "Add a layer"
 	if !made {
-		v.add.Title = "Make this call: add a layer"
+		v.add.Label = "Make this call: add a layer"
 	}
 	if s.Gen != v.gen {
 		v.notes.SetText(e.Notes, u)

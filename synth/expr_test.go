@@ -134,6 +134,36 @@ func TestRetuneKeepsTheNotesPlaying(t *testing.T) {
 	}
 }
 
+// TestTheTimbreBrightensANote turns a note's timbre all the way up on a filtered saw: the filter opens two octaves,
+// so the note sounds brighter at the same level, and a patch's own Timbre response turns it up instead.
+func TestTheTimbreBrightensANote(t *testing.T) {
+	dark := &synth.Patch{Osc: []synth.Osc{{Wave: "saw"}}, Filter: synth.Filter{Type: "lp", Cutoff: 400},
+		Amp: synth.Env{Attack: 0.002, Sustain: 1, Release: 0.05}}
+	edge := func(x []float32) float64 {
+		var d, e float64
+		for i := 1; i < len(x); i++ {
+			d += float64(x[i]-x[i-1]) * float64(x[i]-x[i-1])
+			e += float64(x[i]) * float64(x[i])
+		}
+		return d / e
+	}
+	play := func(p *synth.Patch, timbre float64) []float32 {
+		in := instrument(t, p)
+		in.NoteOn(1, 57, 1, 0)
+		in.Timbre(1, timbre)
+		return listen(in, 0.3)[synth.Rate/10:]
+	}
+	plain, moved := play(dark, 0), play(dark, 1)
+	if e0, e1 := edge(plain), edge(moved); e1 < 2*e0 {
+		t.Fatalf("with its timbre up, the note's edge is %.1f, against %.1f", e1, e0)
+	}
+	loud := *dark
+	loud.Timbre = &synth.Response{Level: 6}
+	if r := rms(play(&loud, 1)) / rms(plain); math.Abs(r-math.Pow(10, 6.0/20)) > 0.05 {
+		t.Fatalf("with a Level of 6 dB and the timbre up, the note sounds %.3f times as loud", r)
+	}
+}
+
 // TestTheTuneKnobMovesEveryNote turns the tune knob up a fifth, and a
 // held A sounds an E.
 func TestTheTuneKnobMovesEveryNote(t *testing.T) {
