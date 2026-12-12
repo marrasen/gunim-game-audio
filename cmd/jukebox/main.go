@@ -209,7 +209,7 @@ func (v *view) update(s Jukebox, u *gunim.UI) {
 			for i := range labels {
 				labels[i] = strconv.Itoa(i + 1)
 			}
-			v.tiers.Items = labels
+			v.tiers.SetItems(widget.SegmentedLabels(labels...), u)
 			v.shown = s.Tiers
 		}
 		v.tierUI.Text = fmt.Sprintf("Tier: %d of %d. It changes at the next phrase; keys 1 to %d set it too.", s.Tier, s.Tiers, s.Tiers)
@@ -221,7 +221,7 @@ func (v *view) update(s Jukebox, u *gunim.UI) {
 		}
 	} else {
 		v.tierUI.Text = "This song has no tiers: its parts come and go by themselves."
-		v.tiers.Items = []string{"–"}
+		v.tiers.SetItems(widget.SegmentedLabels("–"), u)
 		v.shown = 0
 	}
 	v.auto.Disabled = s.Tiers == 0

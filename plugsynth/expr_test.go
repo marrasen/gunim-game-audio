@@ -68,8 +68,8 @@ func TestEveryParameterTurnsTheSound(t *testing.T) {
 }
 
 // TestTheModWheelAndPressureReachTheSynth plays a lead with a note's mod
-// wheel up, which swings its pitch, and with its key pressed, which
-// turns it up.
+// wheel up, which swings its pitch, with its key pressed, which turns it
+// up, and with its timbre up, which a patch answers as it says.
 func TestTheModWheelAndPressureReachTheSynth(t *testing.T) {
 	setup := plug.Setup{Rate: 48000, MaxBlock: 512, Channels: 2}
 	sine := &synth.Patch{Osc: []synth.Osc{{Wave: "sine"}}, Amp: synth.Env{Attack: 0.002, Sustain: 1, Release: 0.05}}
@@ -91,6 +91,12 @@ func TestTheModWheelAndPressureReachTheSynth(t *testing.T) {
 	}
 	if r := rms(play(plug.Pressure, 1)[4800:]) / rms(still[4800:]); math.Abs(r-math.Pow(10, 5.0/20)) > 0.03 {
 		t.Fatalf("pressed all the way, the note sounds %.3f times as loud", r)
+	}
+	loud := &synth.Patch{Osc: sine.Osc, Amp: sine.Amp, Timbre: &synth.Response{Level: 6}}
+	events := append(note(1, 69, 0, 47999), plug.Event{Frame: 100, Kind: plug.Expression, Note: 1, Expr: plug.Timbre, Value: 1})
+	timbre := plugtest.Play(t, playing(t, loud).Processor(), setup, 48000, params(), events...)[0]
+	if r := rms(timbre[4800:]) / rms(still[4800:]); math.Abs(r-math.Pow(10, 6.0/20)) > 0.03 {
+		t.Fatalf("with the timbre up, a patch answering it by 6 dB sounds %.3f times as loud", r)
 	}
 }
 

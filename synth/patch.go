@@ -100,6 +100,9 @@ type Patch struct {
 	// wheel and the key's pressure. Nil answers as [Patch.Responses]
 	// says a patch of its kind does.
 	Mod, Pressure *Response `json:",omitempty"`
+	// Timbre is how an [Instrument]'s notes answer their timbre, MPE's CC74. Nil answers as
+	// [Patch.TimbreResponse] says.
+	Timbre *Response `json:",omitempty"`
 }
 
 // Response is how a patch answers a controller a player moves as a note
@@ -130,15 +133,7 @@ func (p *Patch) Responses() (mod, pressure Response) {
 	}
 	mod = Response{Vibrato: 0.4}
 	pressure = Response{Level: 3}
-	bright := false
-	switch p.Filter.Type {
-	case "lp", "lp24", "sidlp", "bp", "sidbp":
-		bright = true
-	}
-	for _, o := range p.Osc {
-		bright = bright || o.Wave == "fm"
-	}
-	if bright {
+	if p.brightens() {
 		pressure.Bright = 1.5
 	} else {
 		pressure.Level = 5
@@ -153,6 +148,40 @@ func (p *Patch) Responses() (mod, pressure Response) {
 		pressure = *p.Pressure
 	}
 	return mod, pressure
+}
+
+// TimbreResponse returns how the patch answers a note's timbre: its own Timbre where set, or else by opening the
+// filter, or turning up an fm wave's index, by 2 octaves, and moving a sung vowel a step. A patch with neither,
+// and a drum kit, answers nothing. A timbre of 0 leaves the sound as the patch has it.
+func (p *Patch) TimbreResponse() Response {
+	if p.Timbre != nil {
+		return *p.Timbre
+	}
+	var r Response
+	if p.Kind == "drums" {
+		return r
+	}
+	if p.brightens() {
+		r.Bright = 2
+	}
+	if p.Vowel != "" || p.Vowels != "" {
+		r.Vowel = 1
+	}
+	return r
+}
+
+// brightens says the patch has a filter or an fm wave that the controllers can open.
+func (p *Patch) brightens() bool {
+	switch p.Filter.Type {
+	case "lp", "lp24", "sidlp", "bp", "sidbp":
+		return true
+	}
+	for _, o := range p.Osc {
+		if o.Wave == "fm" {
+			return true
+		}
+	}
+	return false
 }
 
 // Osc is one of a synth patch's oscillators.

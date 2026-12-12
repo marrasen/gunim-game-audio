@@ -310,12 +310,12 @@ func (pp *patternPane) update(st Studio, u *gunim.UI) {
 		pp.choose(pp.sel)
 	}
 	n := synth.PatternCycles(src)
-	if len(pp.cycles.Items) != n {
+	if len(pp.cycles.Items()) != n {
 		labels := make([]string, n)
 		for i := range labels {
 			labels[i] = "cycle " + strconv.Itoa(i+1)
 		}
-		pp.cycles.Items = labels
+		pp.cycles.SetItems(widget.SegmentedLabels(labels...), u)
 		pp.grid.cycle = min(pp.grid.cycle, n-1)
 		pp.cycles.SetSelected(pp.grid.cycle, u)
 	}

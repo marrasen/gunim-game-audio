@@ -87,9 +87,9 @@ type voice struct {
 	// levelStep a frame towards levelTo, levelLeft frames more.
 	level, levelTo, levelStep float32
 	levelLeft                 int
-	// mod and press are the note's mod wheel and pressure, from 0 to 1,
+	// mod, press and timbre are the note's mod wheel, pressure and timbre, from 0 to 1,
 	// and vibP where the vibrato they bring in stands in its cycle.
-	mod, press, vibP float32
+	mod, press, timbre, vibP float32
 	// accent is the charge of the voice's accents, which each accented
 	// note adds to and which drains, opening the filter as it stands.
 	accent float32
@@ -188,7 +188,7 @@ func (v *voice) start(p *patch, n note, age uint64) {
 		v.accent = min(v.accent+1, 2.5)
 	}
 	v.drift, v.bend, v.left = 0, 0, 0
-	v.mod, v.press = 0, 0
+	v.mod, v.press, v.timbre = 0, 0, 0
 	v.level, v.levelLeft = 1, 0
 	if src.Drift > 0 {
 		v.drift = float32(src.Drift/100) * v.noise.bipolar()

@@ -9,9 +9,9 @@ import "math"
 type liveCtl struct {
 	// mod and press are the mod wheel and the pressure every note takes
 	// on top of its own, from 0 to 1; modR and pressR how the patch
-	// answers them.
-	mod, press   float32
-	modR, pressR Response
+	// answers them, and timbR how it answers a note's timbre.
+	mod, press          float32
+	modR, pressR, timbR Response
 	// tune moves every note, in semitones; width moves a pulse's width;
 	// fm turns an fm wave's index up by octaves; pan moves the notes
 	// between the speakers.
@@ -45,25 +45,27 @@ func shiftVowel(v byte, steps float32) byte {
 	return vowelOrder[min(max(j, 0), len(vowelOrder)-1)]
 }
 
-// express works out what the controllers do to the voice this control
-// step: the semitones the vibrato swings it by, the octaves it
-// brightens by, the factor on its level, and the steps its vowel moves.
+// express works out what the controllers and the note's timbre do to
+// the voice this control step: the semitones the vibrato swings it by,
+// the octaves it brightens by, the factor on its level, and the steps
+// its vowel moves.
 func (v *voice) express(lc *liveCtl) (pitch, bright, level, vowel float32) {
 	mod := min(max(v.mod+lc.mod, 0), 1)
 	press := min(max(v.press+lc.press, 0), 1)
-	if mod == 0 && press == 0 {
+	timb := v.timbre
+	if mod == 0 && press == 0 && timb == 0 {
 		return 0, 0, 1, 0
 	}
-	m, p := &lc.modR, &lc.pressR
-	if depth := float32(m.Vibrato)*mod + float32(p.Vibrato)*press; depth != 0 {
+	m, p, tr := &lc.modR, &lc.pressR, &lc.timbR
+	if depth := float32(m.Vibrato)*mod + float32(p.Vibrato)*press + float32(tr.Vibrato)*timb; depth != 0 {
 		v.vibP += vibratoHz * control / rate
 		if v.vibP >= 1 {
 			v.vibP--
 		}
 		pitch = depth * sin1(v.vibP)
 	}
-	bright = float32(m.Bright)*mod + float32(p.Bright)*press
-	level = float32(dbGain(m.Level*float64(mod) + p.Level*float64(press)))
-	vowel = float32(m.Vowel)*mod + float32(p.Vowel)*press
+	bright = float32(m.Bright)*mod + float32(p.Bright)*press + float32(tr.Bright)*timb
+	level = float32(dbGain(m.Level*float64(mod) + p.Level*float64(press) + tr.Level*float64(timb)))
+	vowel = float32(m.Vowel)*mod + float32(p.Vowel)*press + float32(tr.Vowel)*timb
 	return pitch, bright, level, vowel
 }

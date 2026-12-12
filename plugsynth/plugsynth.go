@@ -823,6 +823,8 @@ func (p *processor) play(e plug.Event) {
 			p.cur.Mod(e.Note, e.Value)
 		case plug.Pressure:
 			p.cur.Pressure(e.Note, e.Value)
+		case plug.Timbre:
+			p.cur.Timbre(e.Note, e.Value)
 		}
 	case plug.Pedal:
 		p.cur.Pedal(e.Group, e.Value)
@@ -849,6 +851,8 @@ func (p *processor) playLive(e plug.Event) {
 			p.cur.LiveMod(e.Note, e.Value)
 		case plug.Pressure:
 			p.cur.LivePressure(e.Note, e.Value)
+		case plug.Timbre:
+			p.cur.LiveTimbre(e.Note, e.Value)
 		}
 	case plug.Pedal:
 		p.cur.LivePedal(e.Group, e.Value)
