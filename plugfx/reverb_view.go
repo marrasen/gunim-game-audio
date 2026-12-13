@@ -35,12 +35,6 @@ func reverbView(s plug.Size, h plug.Host) gunim.Node {
 		plugui.NewSection(h, &ReverbDescriptor, "TONE", 0, DampingID, WidthID),
 		plugui.NewSection(h, &ReverbDescriptor, "OUTPUT", 0, MixID),
 	)
-	pn.sections[0].Knobs[0].Tooltip = "How big the room is: how far apart its first reflections come"
-	pn.sections[0].Knobs[1].Tooltip = "How long the reverb takes to fall 60 dB"
-	pn.sections[0].Knobs[2].Tooltip = "How long the sound takes to reach the room"
-	pn.sections[1].Knobs[0].Tooltip = "How fast the highs die: more is darker"
-	pn.sections[1].Knobs[1].Tooltip = "How wide the reverb sounds: none is mono"
-	pn.sections[2].Knobs[0].Tooltip = "How much of the reverb is heard: all of it for a send, less for an insert"
 	pn.follow = disp.follow
 	return pn
 }

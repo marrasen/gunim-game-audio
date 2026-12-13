@@ -52,6 +52,9 @@ var (
 	vowelIDs = []string{"", "a", "e", "i", "o", "u"}
 )
 
+// gainHelp says what a sound's Gain knob does.
+const gainHelp = "How loud the sound is. 1.00 is its normal level."
+
 // The most oscillators and LFOs the editor gives a patch.
 const (
 	maxOscs = 4
@@ -198,6 +201,9 @@ func (s knobSpec) steps(n int) knobSpec { s.prm.Steps = n; return s }
 
 // shows writes the knob's value with f.
 func (s knobSpec) shows(f func(float64) string) knobSpec { s.prm.Format = f; return s }
+
+// helps gives the knob h as what it does, for its tooltip and a screen reader.
+func (s knobSpec) helps(h string) knobSpec { s.prm.Help = h; return s }
 
 // The ways a knob writes its value.
 func secs(v float64) string {
@@ -382,7 +388,7 @@ func (e *patchEditor) build() {
 	}
 	if e.pt.Kind != "drums" {
 		add(e.filterCards()...)
-		add(e.envCard("AMP ENVELOPE", func(pt *synth.Patch) *synth.Env { return &pt.Amp }))
+		add(e.envCard("AMP ENVELOPE", ampEnvHelps, func(pt *synth.Patch) *synth.Env { return &pt.Amp }))
 		for i, c := range e.lfoCards() {
 			add(c)
 			e.flow.keys[len(e.flow.keys)-1] = fmt.Sprintf("lfo %d", e.lfoIDs[i])
@@ -406,9 +412,11 @@ func (e *patchEditor) names(ids []int, n int) []int {
 // and its voices, and what it is.
 func (e *patchEditor) recordedCard() *plugui.Section {
 	sec := e.card("RECORDED",
-		k("Gain", 0, 2, 1, func(pt *synth.Patch) float64 { return or(pt.Gain, 1) }, func(pt *synth.Patch, v float64) { pt.Gain = v }),
+		k("Gain", 0, 2, 1, func(pt *synth.Patch) float64 { return or(pt.Gain, 1) }, func(pt *synth.Patch, v float64) { pt.Gain = v }).
+			helps(gainHelp),
 		k("Voices", 4, 48, 32, func(pt *synth.Patch) float64 { return or(float64(pt.Poly), 16) },
-			func(pt *synth.Patch, v float64) { pt.Poly = int(math.Round(v)) }).steps(44).shows(whole))
+			func(pt *synth.Patch, v float64) { pt.Poly = int(math.Round(v)) }).steps(44).shows(whole).
+			helps("How many notes can sound at once."))
 	words := "Its bank is missing, so General MIDI's own sound of it plays in its place."
 	if f, ok := fontNamed(e.pt.SoundFont); ok {
 		words = fmt.Sprintf("Samples of %s. The Sound page's knobs shape it: its filter, envelope, tune, pan and level.", f.Title)
@@ -420,9 +428,11 @@ func (e *patchEditor) recordedCard() *plugui.Section {
 // the patch's level and voices stand beside it.
 func (e *patchEditor) kindCard() *plugui.Section {
 	sec := e.card("SOUND",
-		k("Gain", 0, 2, 1, func(pt *synth.Patch) float64 { return or(pt.Gain, 1) }, func(pt *synth.Patch, v float64) { pt.Gain = v }),
+		k("Gain", 0, 2, 1, func(pt *synth.Patch) float64 { return or(pt.Gain, 1) }, func(pt *synth.Patch, v float64) { pt.Gain = v }).
+			helps(gainHelp),
 		k("Voices", 1, 16, 8, func(pt *synth.Patch) float64 { return or(float64(pt.Poly), 8) },
-			func(pt *synth.Patch, v float64) { pt.Poly = int(math.Round(v)) }).steps(15).shows(whole))
+			func(pt *synth.Patch, v float64) { pt.Poly = int(math.Round(v)) }).steps(15).shows(whole).
+			helps("How many notes can sound at once. At 1, notes play one at a time and glide by the Glide knob."))
 	kinds := plugui.NewSelector("Made of", []string{"Oscillators", "String"},
 		[]string{"Oscillators, layered, through a filter", "A plucked string, as Karplus and Strong pluck one"})
 	get := func(pt *synth.Patch) int {
@@ -482,23 +492,36 @@ func (e *patchEditor) oscCard(i int) *plugui.Section {
 			func(pt *synth.Patch, v float64) { *at(o(pt)) = int(math.Round(v)) }).steps(int(hi - lo)).shows(whole)
 	}
 	specs := []knobSpec{
-		n("Octave", -3, 3, 0, func(x *synth.Osc) *int { return &x.Octave }),
-		f("Semi", -12, 12, 0, func(x *synth.Osc) *float64 { return &x.Semi }).steps(24).shows(semis),
-		f("Fine", -50, 50, 0, func(x *synth.Osc) *float64 { return &x.Detune }).shows(cents),
-		f("Level", 0, 1, 1, func(x *synth.Osc) *float64 { return &x.Level }),
-		n("Copies", 1, 9, 1, func(x *synth.Osc) *int { return &x.Unison }),
-		f("Spread", 0, 60, 0, func(x *synth.Osc) *float64 { return &x.Spread }).shows(func(v float64) string { return fmt.Sprintf("%.0f c", v) }),
+		n("Octave", -3, 3, 0, func(x *synth.Osc) *int { return &x.Octave }).
+			helps("Moves this oscillator up or down by whole octaves."),
+		f("Semi", -12, 12, 0, func(x *synth.Osc) *float64 { return &x.Semi }).steps(24).shows(semis).
+			helps("Moves this oscillator up or down by semitones."),
+		f("Fine", -50, 50, 0, func(x *synth.Osc) *float64 { return &x.Detune }).shows(cents).
+			helps("Tunes this oscillator up or down by cents, hundredths of a semitone."),
+		f("Level", 0, 1, 1, func(x *synth.Osc) *float64 { return &x.Level }).
+			helps("How loud this oscillator is against the others."),
+		n("Copies", 1, 9, 1, func(x *synth.Osc) *int { return &x.Unison }).
+			helps("How many copies of this oscillator play, detuned by Spread and spread between the speakers. More " +
+				"copies sound thicker."),
+		f("Spread", 0, 60, 0, func(x *synth.Osc) *float64 { return &x.Spread }).shows(func(v float64) string { return fmt.Sprintf("%.0f c", v) }).
+			helps("How far apart the copies are tuned, in cents. More sounds wider. It needs more than one copy."),
 	}
 	wave := e.pt.Osc[i].Wave
 	switch wave {
 	case "fm":
 		specs = append(specs,
-			f("Ratio", 0.5, 8, 1, func(x *synth.Osc) *float64 { return &x.Ratio }),
-			f("Index", 0, 8, 0, func(x *synth.Osc) *float64 { return &x.Index }),
-			f("Fall", 0.005, 2, 0.2, func(x *synth.Osc) *float64 { return &x.Decay }).logScale().shows(secs),
-			f("Held", 0, 1, 0, func(x *synth.Osc) *float64 { return &x.Sustain }))
-	case "pulse", "square", "nespulse", "sawtri", "pulsetri", "pulsesaw":
-		specs = append(specs, f("Width", 0.05, 0.95, 0.5, func(x *synth.Osc) *float64 { return &x.Width }))
+			f("Ratio", 0.5, 8, 1, func(x *synth.Osc) *float64 { return &x.Ratio }).
+				helps("The pitch of the wave that bends this one, as a multiple of the note's. Whole numbers add "+
+					"overtones in tune with the note. Others add out-of-tune overtones, as a bell has."),
+			f("Index", 0, 8, 0, func(x *synth.Osc) *float64 { return &x.Index }).
+				helps("How far the wave is bent as a note starts. More is brighter. 0 is a pure sine."),
+			f("Fall", 0.005, 2, 0.2, func(x *synth.Osc) *float64 { return &x.Decay }).logScale().shows(secs).
+				helps("How long the bend takes to fall from the Index to the Held level."),
+			f("Held", 0, 1, 0, func(x *synth.Osc) *float64 { return &x.Sustain }).
+				helps("How much of the Index is left after the fall. Left falls to a pure sine. Right doesn't fall."))
+	case "pulse", "square", "nespulse", "pulsetri", "pulsesaw":
+		specs = append(specs, f("Width", 0.05, 0.95, 0.5, func(x *synth.Osc) *float64 { return &x.Width }).
+			helps("The width of the pulse, which changes the tone. Narrow sounds thin and nasal."))
 	}
 	sec := e.card(fmt.Sprintf("OSC %d", i+1), specs...)
 	picked := func(pt *synth.Patch) int {
@@ -528,7 +551,7 @@ func (e *patchEditor) oscCard(i int) *plugui.Section {
 				func(pt *synth.Patch) bool { return pt.Osc[i].Ring }, func(pt *synth.Patch, v bool) { pt.Osc[i].Ring = v }))
 	}
 	if len(e.pt.Osc) > 1 || e.pt.Noise > 0 {
-		side = append(side, e.takeOut("Take this oscillator out", func(u *gunim.UI) { e.dropOsc(i, u) }))
+		side = append(side, e.takeOut("Remove this oscillator", func(u *gunim.UI) { e.dropOsc(i, u) }))
 	}
 	if len(side) > 0 {
 		sec.Add(column(side...), 64)
@@ -540,11 +563,14 @@ func (e *patchEditor) oscCard(i int) *plugui.Section {
 func (e *patchEditor) stringCard() *plugui.Section {
 	return e.card("STRING",
 		k("Decay", 0.05, 4, 1, func(pt *synth.Patch) float64 { return or(pt.Pluck.Decay, 1) },
-			func(pt *synth.Patch, v float64) { pt.Pluck.Decay = v }).logScale().shows(secs),
+			func(pt *synth.Patch, v float64) { pt.Pluck.Decay = v }).logScale().shows(secs).
+			helps("How long the string rings."),
 		k("Bright", 0.01, 1, 0.6, func(pt *synth.Patch) float64 { return or(pt.Pluck.Bright, 0.6) },
-			func(pt *synth.Patch, v float64) { pt.Pluck.Bright = v }),
+			func(pt *synth.Patch, v float64) { pt.Pluck.Bright = v }).
+			helps("How bright the pluck is. Left is soft and dull."),
 		k("Body", 0, 1, 0, func(pt *synth.Patch) float64 { return pt.Pluck.Body },
-			func(pt *synth.Patch, v float64) { pt.Pluck.Body = v }))
+			func(pt *synth.Patch, v float64) { pt.Pluck.Body = v }).
+			helps("How much the string sounds through a body, as a guitar's or a violin's."))
 }
 
 // filterCards are the filter's card, its response drawn, and its
@@ -556,17 +582,23 @@ func (e *patchEditor) filterCards() []*plugui.Section {
 	}
 	sec := e.card("FILTER",
 		k("Cutoff", 20, 20000, 20000, func(pt *synth.Patch) float64 { return or(pt.Filter.Cutoff, 20000) },
-			func(pt *synth.Patch, v float64) { pt.Filter.Cutoff = v }).logScale().shows(hertz),
-		fl("Res", 0, 0.98, func(f *synth.Filter) *float64 { return &f.Res }),
-		fl("Env", -4, 6, func(f *synth.Filter) *float64 { return &f.Env }).shows(octaves),
-		fl("Key", 0, 1, func(f *synth.Filter) *float64 { return &f.Key }),
-		fl("Velocity", 0, 3, func(f *synth.Filter) *float64 { return &f.Vel }).shows(func(v float64) string { return fmt.Sprintf("%.1f oct", v) }))
+			func(pt *synth.Patch, v float64) { pt.Filter.Cutoff = v }).logScale().shows(hertz).
+			helps("Where the filter cuts."),
+		fl("Res", 0, 0.98, func(f *synth.Filter) *float64 { return &f.Res }).
+			helps("The filter's resonance, a ringing peak at the cutoff."),
+		fl("Env", -4, 6, func(f *synth.Filter) *float64 { return &f.Env }).shows(octaves).
+			helps("How many octaves the filter envelope opens the filter by. Below zero it closes the filter."),
+		fl("Key", 0, 1, func(f *synth.Filter) *float64 { return &f.Key }).
+			helps("How far the cutoff follows the note's pitch, up and down from middle C. Right moves it an octave "+
+				"for each octave."),
+		fl("Velocity", 0, 3, func(f *synth.Filter) *float64 { return &f.Vel }).shows(func(v float64) string { return fmt.Sprintf("%.1f oct", v) }).
+			helps("How many octaves the filter closes for the softest notes. Notes played harder sound brighter."))
 	types := e.pick("Type", filterNames, filterTips, 5, func(pt *synth.Patch) int {
 		return max(slices.Index(filterIDs, or2(pt.Filter.Type, "none")), 0)
 	}, func(pt *synth.Patch, i int) { pt.Filter.Type = filterIDs[i] })
 	sec.Add(types, lampsW(len(filterIDs), 5))
 	sec.Add(widget.NewSized(&response{e: e}, 0, 52), 96)
-	return []*plugui.Section{sec, e.envCard("FILTER ENVELOPE", func(pt *synth.Patch) *synth.Env { return &pt.FilterEnv })}
+	return []*plugui.Section{sec, e.envCard("FILTER ENVELOPE", filterEnvHelps, func(pt *synth.Patch) *synth.Env { return &pt.FilterEnv })}
 }
 
 // or2 returns s, or def where s is empty.
@@ -577,8 +609,24 @@ func or2(s, def string) string {
 	return s
 }
 
-// envCard is the card of the envelope at gives, drawn.
-func (e *patchEditor) envCard(name string, at func(*synth.Patch) *synth.Env) *plugui.Section {
+// What the envelopes' knobs do: Attack, Decay, Sustain and Release.
+var (
+	ampEnvHelps = [4]string{
+		"How long each note takes to rise to its full level.",
+		"How long each note takes to fall to the sustain level.",
+		"The level each note settles at while its key is down, after the decay.",
+		"How long each note takes to fade out after its key is released.",
+	}
+	filterEnvHelps = [4]string{
+		"How long the filter envelope takes to open the filter by the Env knob's octaves.",
+		"How long the filter envelope takes to fall to the sustain level.",
+		"How far the filter envelope opens the filter while the key is down, after the decay.",
+		"How long the filter envelope takes to close after the key is released.",
+	}
+)
+
+// envCard is the card of the envelope at gives, drawn, its knobs doing as helps says.
+func (e *patchEditor) envCard(name string, helps [4]string, at func(*synth.Patch) *synth.Env) *plugui.Section {
 	ev := func(n string, lo, hi float64, field func(*synth.Env) *float64) knobSpec {
 		s := k(n, lo, hi, lo, func(pt *synth.Patch) float64 { return *field(at(pt)) },
 			func(pt *synth.Patch, v float64) { *field(at(pt)) = v })
@@ -588,10 +636,10 @@ func (e *patchEditor) envCard(name string, at func(*synth.Patch) *synth.Env) *pl
 		return s
 	}
 	sec := e.card(name,
-		ev("Attack", 0.001, 4, func(x *synth.Env) *float64 { return &x.Attack }),
-		ev("Decay", 0.005, 4, func(x *synth.Env) *float64 { return &x.Decay }),
-		ev("Sustain", 0, 1, func(x *synth.Env) *float64 { return &x.Sustain }),
-		ev("Release", 0.005, 6, func(x *synth.Env) *float64 { return &x.Release }))
+		ev("Attack", 0.001, 4, func(x *synth.Env) *float64 { return &x.Attack }).helps(helps[0]),
+		ev("Decay", 0.005, 4, func(x *synth.Env) *float64 { return &x.Decay }).helps(helps[1]),
+		ev("Sustain", 0, 1, func(x *synth.Env) *float64 { return &x.Sustain }).helps(helps[2]),
+		ev("Release", 0.005, 6, func(x *synth.Env) *float64 { return &x.Release }).helps(helps[3]))
 	return sec.Add(&envShape{e: e, at: at}, 110)
 }
 
@@ -605,15 +653,19 @@ func (e *patchEditor) lfoCards() []*plugui.Section {
 				func(pt *synth.Patch, v float64) { *field(l(pt)) = v })
 		}
 		sec := e.card(fmt.Sprintf("LFO %d", i+1),
-			f("Rate", 0.05, 20, 2, func(x *synth.LFO) *float64 { return &x.Hz }).logScale().shows(lfoHz),
+			f("Rate", 0.05, 20, 2, func(x *synth.LFO) *float64 { return &x.Hz }).logScale().shows(lfoHz).
+				helps("How fast the LFO runs, in cycles a second. Beats replaces it when set."),
 			f("Beats", 0, 16, 0, func(x *synth.LFO) *float64 { return &x.Beats }).steps(64).shows(func(v float64) string {
 				if v == 0 {
 					return "Off"
 				}
 				return fmt.Sprintf("%.2f", v)
-			}),
-			f("Depth", 0, 4, 0.5, func(x *synth.LFO) *float64 { return &x.Depth }),
-			f("Delay", 0, 2, 0, func(x *synth.LFO) *float64 { return &x.Delay }).shows(secs))
+			}).helps("How long the LFO's cycle is, in beats, in time with the song. Off uses the Rate knob."),
+			f("Depth", 0, 4, 0.5, func(x *synth.LFO) *float64 { return &x.Depth }).
+				helps("How far the LFO moves what it is set to move: semitones for pitch, octaves for the cutoff."),
+			f("Delay", 0, 2, 0, func(x *synth.LFO) *float64 { return &x.Delay }).shows(secs).
+				helps("How long a note plays before the LFO fades in. It then fades in over as long again, as a "+
+					"violinist's vibrato does."))
 		to := e.pick("Moves", lfoTargets, lfoTargetTips, 5, func(pt *synth.Patch) int { return slices.Index(lfoTargetIDs, pt.LFO[i].To) },
 			func(pt *synth.Patch, k int) { pt.LFO[i].To = lfoTargetIDs[k] })
 		wave := e.pick("Wave", lfoWaves, lfoWaveTips, 5, func(pt *synth.Patch) int {
@@ -625,7 +677,7 @@ func (e *patchEditor) lfoCards() []*plugui.Section {
 		}, func(pt *synth.Patch, k int) { pt.LFO[i].Wave = lfoWaveIDs[k] })
 		sec.Add(to, lampsW(len(lfoTargetIDs), 5))
 		sec.Add(wave, lampsW(len(lfoWaveIDs), 5))
-		sec.Add(e.takeOut("Take this LFO out", func(u *gunim.UI) { e.dropLFO(i, u) }), 28)
+		sec.Add(e.takeOut("Remove this LFO", func(u *gunim.UI) { e.dropLFO(i, u) }), 28)
 		out = append(out, sec)
 	}
 	return out
@@ -668,13 +720,20 @@ func vowelsOK(s string) bool {
 // playCard is how the notes play: glide, drive, noise, drift, accent.
 func (e *patchEditor) playCard() *plugui.Section {
 	sec := e.card("PLAYS",
-		k("Glide", 0, 0.5, 0, func(pt *synth.Patch) float64 { return pt.Glide }, func(pt *synth.Patch, v float64) { pt.Glide = v }).shows(secs),
-		k("Drive", 0, 1, 0, func(pt *synth.Patch) float64 { return pt.Drive }, func(pt *synth.Patch, v float64) { pt.Drive = v }),
-		k("Noise", 0, 1, 0, func(pt *synth.Patch) float64 { return pt.Noise }, func(pt *synth.Patch, v float64) { pt.Noise = v }),
+		k("Glide", 0, 0.5, 0, func(pt *synth.Patch) float64 { return pt.Glide }, func(pt *synth.Patch, v float64) { pt.Glide = v }).shows(secs).
+			helps("How long a note takes to slide to its pitch from the note before. It works only when Voices is 1."),
+		k("Drive", 0, 1, 0, func(pt *synth.Patch) float64 { return pt.Drive }, func(pt *synth.Patch, v float64) { pt.Drive = v }).
+			helps("How hard the oscillators are saturated before the filter. More is dirtier."),
+		k("Noise", 0, 1, 0, func(pt *synth.Patch) float64 { return pt.Noise }, func(pt *synth.Patch, v float64) { pt.Noise = v }).
+			helps("How much white noise is mixed with the oscillators."),
 		k("Drift", 0, 20, 0, func(pt *synth.Patch) float64 { return pt.Drift }, func(pt *synth.Patch, v float64) { pt.Drift = v }).
-			shows(func(v float64) string { return fmt.Sprintf("%.0f c", v) }),
+			shows(func(v float64) string { return fmt.Sprintf("%.0f c", v) }).
+			helps("Detunes each note at random by up to this many cents, as an analogue synth drifts. No two notes "+
+				"sound quite alike."),
 		k("Accent", 0, 4, 0, func(pt *synth.Patch) float64 { return pt.Accent }, func(pt *synth.Patch, v float64) { pt.Accent = v }).
-			shows(func(v float64) string { return fmt.Sprintf("%.1f oct", v) }))
+			shows(func(v float64) string { return fmt.Sprintf("%.1f oct", v) }).
+			helps("How many octaves a note at full velocity opens the filter by, as a TB-303's accent does. Accents "+
+				"close together build up."))
 	slide := e.toggle("Slide", "Glide only into a note tied to the one before, as a TB-303 slides; a note after a rest jumps",
 		func(pt *synth.Patch) bool { return pt.Slide }, func(pt *synth.Patch, v bool) { pt.Slide = v })
 	return sec.Add(slide, 76)
@@ -719,11 +778,18 @@ func (e *patchEditor) answerCard(name string, c answer) *plugui.Section {
 		return k(n, lo, hi, 0, func(pt *synth.Patch) float64 { r := read(pt); return *field(&r) },
 			func(pt *synth.Patch, v float64) { *field(at(pt)) = v })
 	}
+	full := [...]string{answerMod: "with the mod wheel all the way up", answerPressure: "at full key pressure",
+		answerTimbre: "at full timbre"}[c]
 	return e.card(name,
-		f("Vibrato", 0, 2, func(r *synth.Response) *float64 { return &r.Vibrato }).shows(func(v float64) string { return fmt.Sprintf("%.2f st", v) }),
-		f("Bright", -4, 4, func(r *synth.Response) *float64 { return &r.Bright }).shows(octaves),
-		f("Level", -24, 12, func(r *synth.Response) *float64 { return &r.Level }).shows(decibels),
-		f("Vowel", -4, 4, func(r *synth.Response) *float64 { return &r.Vowel }).steps(8).shows(func(v float64) string { return fmt.Sprintf("%+.0f", v) }))
+		f("Vibrato", 0, 2, func(r *synth.Response) *float64 { return &r.Vibrato }).shows(func(v float64) string { return fmt.Sprintf("%.2f st", v) }).
+			helps("How far the pitch swings either way, in semitones, "+full+". It swings 5.5 times a second."),
+		f("Bright", -4, 4, func(r *synth.Response) *float64 { return &r.Bright }).shows(octaves).
+			helps("How many octaves the filter opens, "+full+". It also turns up an FM wave's index. Below zero "+
+				"it closes the filter."),
+		f("Level", -24, 12, func(r *synth.Response) *float64 { return &r.Level }).shows(decibels).
+			helps("How far the note is turned up or down, "+full+"."),
+		f("Vowel", -4, 4, func(r *synth.Response) *float64 { return &r.Vowel }).steps(8).shows(func(v float64) string { return fmt.Sprintf("%+.0f", v) }).
+			helps("How many steps the sung vowel moves along a, e, i, o and u, "+full+"."))
 }
 
 // chipCard steps the level as a console does, and slides each note in.
@@ -746,27 +812,33 @@ func (e *patchEditor) chipCard() *plugui.Section {
 				return 16
 			}
 			return or(float64(pt.Chip.Levels), 16)
-		}, func(pt *synth.Patch, v float64) { chip(pt).Levels = int(math.Round(v)) }).steps(30).shows(whole),
+		}, func(pt *synth.Patch, v float64) { chip(pt).Levels = int(math.Round(v)) }).steps(30).shows(whole).
+			helps("How many steps the note's level moves in, as a game console's volume does. The NES and the Game "+
+				"Boy have 16."),
 		k("Frames", 25, 120, 60, func(pt *synth.Patch) float64 {
 			if pt.Chip == nil {
 				return 60
 			}
 			return or(pt.Chip.Hz, 60)
-		}, func(pt *synth.Patch, v float64) { chip(pt).Hz = math.Round(v) }).steps(95).shows(func(v float64) string { return fmt.Sprintf("%.0f Hz", v) }),
+		}, func(pt *synth.Patch, v float64) { chip(pt).Hz = math.Round(v) }).steps(95).shows(func(v float64) string { return fmt.Sprintf("%.0f Hz", v) }).
+			helps("How many times a second the stepped level changes, as a console's frames. The NES runs at 60."),
 		k("Bend", -24, 24, 0, func(pt *synth.Patch) float64 {
 			if pt.Bend == nil {
 				return 0
 			}
 			return pt.Bend.Semis
-		}, func(pt *synth.Patch, v float64) { bend(pt).Semis = v }).steps(48).shows(semis),
+		}, func(pt *synth.Patch, v float64) { bend(pt).Semis = v }).steps(48).shows(semis).
+			helps("How many semitones off its pitch each note starts, before it slides to the note."),
 		k("Bend time", 0, 0.5, 0, func(pt *synth.Patch) float64 {
 			if pt.Bend == nil {
 				return 0
 			}
 			return pt.Bend.Time
-		}, func(pt *synth.Patch, v float64) { bend(pt).Time = v }).shows(secs))
+		}, func(pt *synth.Patch, v float64) { bend(pt).Time = v }).shows(secs).
+			helps("How long each note takes to slide from the bend to its pitch."))
 	// The first two knobs step the level; the switch brings it in.
 	sec.Switch = plugui.NewPower("stepped")
+	sec.Switch.Help = "Steps the note's level as a game console does, by the Levels and Frames knobs."
 	sec.Switch.SetChecked(e.pt.Chip != nil, nil)
 	sec.Switch.OnChange = func(on bool, u *gunim.UI) gunim.Intent {
 		e.edit("Step the level", func(pt *synth.Patch) {
@@ -796,8 +868,11 @@ func (e *patchEditor) arpCard() *plugui.Section {
 			if pt.Arpeggio != nil {
 				pt.Arpeggio.Hz = math.Round(v)
 			}
-		}).steps(95).shows(func(v float64) string { return fmt.Sprintf("%.0f Hz", v) }))
+		}).steps(95).shows(func(v float64) string { return fmt.Sprintf("%.0f Hz", v) }).
+			helps("How many steps of the arpeggio play a second. 50 is a PAL Commodore 64's frame rate."))
 	sec.Switch = plugui.NewPower("arpeggio")
+	sec.Switch.Help = "Plays each note as a fast arpeggio of the Steps above it, as a Commodore 64 plays a " +
+		"chord on one voice."
 	sec.Switch.SetChecked(e.pt.Arpeggio != nil, nil)
 	sec.Switch.OnChange = func(on bool, u *gunim.UI) gunim.Intent {
 		e.edit("Arpeggiate", func(pt *synth.Patch) {
@@ -881,7 +956,8 @@ func (e *patchEditor) kitCards() []*plugui.Section {
 	names := kitNames(e.pt)
 	out := make([]*plugui.Section, 0, len(names)+1)
 	out = append(out, e.card("KIT",
-		k("Gain", 0, 2, 1, func(pt *synth.Patch) float64 { return or(pt.Gain, 1) }, func(pt *synth.Patch, v float64) { pt.Gain = v })))
+		k("Gain", 0, 2, 1, func(pt *synth.Patch) float64 { return or(pt.Gain, 1) }, func(pt *synth.Patch, v float64) { pt.Gain = v }).
+			helps("How loud the whole kit is. 1.00 is its normal level.")))
 	for _, name := range names {
 		d := func(pt *synth.Patch) synth.Drum { return pt.Kit[name] }
 		set := func(fn func(*synth.Drum)) func(pt *synth.Patch, v float64) {
@@ -900,38 +976,45 @@ func (e *patchEditor) kitCards() []*plugui.Section {
 			title += " · " + t
 		}
 		specs := []knobSpec{
-			knobSpec{prm: plug.Param{Name: "Tune", Min: -24, Max: 24, Format: semis}, get: func(pt *synth.Patch) float64 { return d(pt).Tune },
+			{prm: plug.Param{Name: "Tune", Min: -24, Max: 24, Format: semis, Help: "Moves this drum's pitch up or down."}, get: func(pt *synth.Patch) float64 { return d(pt).Tune },
 				set: func(pt *synth.Patch, v float64) { set(func(x *synth.Drum) { x.Tune = v })(pt, v) }},
-			knobSpec{prm: plug.Param{Name: "Decay", Min: 0.25, Max: 4, Default: 1, Log: true, Format: times}, get: func(pt *synth.Patch) float64 { return or(d(pt).Decay, 1) },
+			{prm: plug.Param{Name: "Decay", Min: 0.25, Max: 4, Default: 1, Log: true, Format: times,
+				Help: "Stretches or shortens how long this drum rings."}, get: func(pt *synth.Patch) float64 { return or(d(pt).Decay, 1) },
 				set: func(pt *synth.Patch, v float64) { set(func(x *synth.Drum) { x.Decay = v })(pt, v) }},
-			knobSpec{prm: plug.Param{Name: "Tone", Max: 1}, get: func(pt *synth.Patch) float64 { return d(pt).Tone },
+			{prm: plug.Param{Name: "Tone", Max: 1, Help: "How bright this drum sounds."}, get: func(pt *synth.Patch) float64 { return d(pt).Tone },
 				set: func(pt *synth.Patch, v float64) { set(func(x *synth.Drum) { x.Tone = v })(pt, v) }},
-			knobSpec{prm: plug.Param{Name: "Gain", Max: 2, Default: 1}, get: func(pt *synth.Patch) float64 { return or(d(pt).Gain, 1) },
+			{prm: plug.Param{Name: "Gain", Max: 2, Default: 1, Help: "How loud this drum is."}, get: func(pt *synth.Patch) float64 { return or(d(pt).Gain, 1) },
 				set: func(pt *synth.Patch, v float64) { set(func(x *synth.Drum) { x.Gain = v })(pt, v) }},
-			knobSpec{prm: plug.Param{Name: "Pan", Min: -1, Max: 1, Format: pan}, get: func(pt *synth.Patch) float64 { return d(pt).Pan },
+			{prm: plug.Param{Name: "Pan", Min: -1, Max: 1, Format: pan, Help: "Moves this drum between the left and right speakers."}, get: func(pt *synth.Patch) float64 { return d(pt).Pan },
 				set: func(pt *synth.Patch, v float64) { set(func(x *synth.Drum) { x.Pan = v })(pt, v) }},
 		}
 		// The deep settings, those the drum reads.
 		reads := synth.DrumReads(e.pt.Kit[name], name)
 		if reads&synth.FieldSweep != 0 {
-			specs = append(specs, knobSpec{prm: plug.Param{Name: "Sweep", Min: -2, Max: 2, Format: octaves}, get: func(pt *synth.Patch) float64 { return d(pt).Sweep },
+			specs = append(specs, knobSpec{prm: plug.Param{Name: "Sweep", Min: -2, Max: 2, Format: octaves,
+				Help: "How much further this drum's pitch dives as it is struck, in octaves. Below zero it dives less."}, get: func(pt *synth.Patch) float64 { return d(pt).Sweep },
 				set: func(pt *synth.Patch, v float64) { set(func(x *synth.Drum) { x.Sweep = v })(pt, v) }})
 		}
 		if reads&synth.FieldSweepTime != 0 {
-			specs = append(specs, knobSpec{prm: plug.Param{Name: "Sweep time", Min: 0.25, Max: 4, Default: 1, Log: true, Format: times}, get: func(pt *synth.Patch) float64 { return or(d(pt).SweepTime, 1) },
+			specs = append(specs, knobSpec{prm: plug.Param{Name: "Sweep time", Min: 0.25, Max: 4, Default: 1, Log: true, Format: times,
+				Help: "Stretches or shortens how long the pitch dive takes."}, get: func(pt *synth.Patch) float64 { return or(d(pt).SweepTime, 1) },
 				set: func(pt *synth.Patch, v float64) { set(func(x *synth.Drum) { x.SweepTime = v })(pt, v) }})
 		}
 		for _, f := range []struct {
-			field synth.DrumFields
-			name  string
-			at    func(*synth.Drum) *float64
+			field      synth.DrumFields
+			name, help string
+			at         func(*synth.Drum) *float64
 		}{
-			{synth.FieldClick, "Click", func(x *synth.Drum) *float64 { return &x.Click }},
-			{synth.FieldNoise, "Noise", func(x *synth.Drum) *float64 { return &x.Noise }},
-			{synth.FieldSpread, "Spread", func(x *synth.Drum) *float64 { return &x.Spread }},
+			{synth.FieldClick, "Click", "Turns the strike's click down or up. Left removes it. Right makes it four " +
+				"times as loud. Above zero, a drum without a click gets one.", func(x *synth.Drum) *float64 { return &x.Click }},
+			{synth.FieldNoise, "Noise", "Moves the drum's sound toward its noise, or toward its body. Right makes " +
+				"the noise four times as loud and the body half. Left does the opposite.",
+				func(x *synth.Drum) *float64 { return &x.Noise }},
+			{synth.FieldSpread, "Spread", "Moves the tones of a metal drum apart, or closer together. Right doubles " +
+				"their distance in pitch from the middle. Left halves it.", func(x *synth.Drum) *float64 { return &x.Spread }},
 		} {
 			if reads&f.field != 0 {
-				specs = append(specs, knobSpec{prm: plug.Param{Name: f.name, Min: -1, Max: 1}, get: func(pt *synth.Patch) float64 { x := d(pt); return *f.at(&x) },
+				specs = append(specs, knobSpec{prm: plug.Param{Name: f.name, Min: -1, Max: 1, Help: f.help}, get: func(pt *synth.Patch) float64 { x := d(pt); return *f.at(&x) },
 					set: func(pt *synth.Patch, v float64) { set(func(x *synth.Drum) { *f.at(x) = v })(pt, v) }})
 			}
 		}

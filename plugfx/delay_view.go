@@ -56,11 +56,6 @@ func delayView(s plug.Size, h plug.Host) gunim.Node {
 	echoes := plugui.NewSection(h, &DelayDescriptor, "ECHOES", 0, FeedbackID).Add(stereo, 48)
 	filter := plugui.NewSection(h, &DelayDescriptor, "FEEDBACK FILTER", 0, LowCutID, HighCutID)
 	out := plugui.NewSection(h, &DelayDescriptor, "OUTPUT", 0, DelayMixID)
-	free.Knobs[0].Tooltip = "How far apart the echoes are, unsynced"
-	echoes.Knobs[0].Tooltip = "How loud each time round is, of the one before"
-	filter.Knobs[0].Tooltip = "Where the feedback loses its lows, time round after time round"
-	filter.Knobs[1].Tooltip = "Where the feedback loses its highs, so each echo is darker"
-	out.Knobs[0].Tooltip = "How much of the echoes is heard: all of them for a send, less for an insert"
 	pn := newPanel(h, v, disp, sync, free, echoes, filter, out)
 	show := func(u *gunim.UI) {
 		note.SetSelected(stepOf(v[NoteID], len(NoteNames)), u)

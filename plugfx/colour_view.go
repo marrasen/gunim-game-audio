@@ -69,10 +69,11 @@ var (
 		"A string machine's ensemble: three copies, each swept by a slow and a fast sine"}
 	distortTips = []string{"A fuzz's hard clip", "A guitar amplifier's valves and its cabinet",
 		"A wavefolder, which folds the sound back on itself"}
-	ditherTips = []string{"The steps between the levels kept, heard as a grainy edge to the sound",
-		"A little noise added before each sample is kept, which trades the grain for a soft hiss. At 1 bit it has nothing to smooth"}
-	autoGainTips = []string{"The distortion as loud as it comes out, louder the harder it drives",
-		"The distortion kept as loud as the sound fed to it, however hard it drives"}
+	ditherTips = []string{"No noise is added. The steps between levels sound as a grainy edge",
+		"A little noise is added before each sample is reduced. It trades the grain for a soft hiss. " +
+			"It has no effect at 1 bit"}
+	autoGainTips = []string{"The distortion's loudness changes with the drive",
+		"The distortion is as loud as the sound going in, however hard it drives"}
 )
 
 // unitCard is a unit's card in the chain: its section of controls, a
@@ -100,12 +101,10 @@ func newUnitCard(pn *chainPanel, u Unit) *unitCard {
 		lift: anim.NewFloat(0)}
 	c.Add(c.x, c.y, c.appear, c.lift)
 	h, v := pn.h, pn.v
-	knob := func(place uint32, tip string) *plugui.Knob {
+	knob := func(place uint32) *plugui.Knob {
 		prm := unitParam(u.Kind, place)
 		prm.ID = UnitParamID(u.Slot, place)
-		k := plugui.NewKnob(h, prm)
-		k.Tooltip = tip
-		return k
+		return plugui.NewKnob(h, prm)
 	}
 	pick := func(place uint32) func(int, *gunim.UI) {
 		id := UnitParamID(u.Slot, place)
@@ -121,23 +120,17 @@ func newUnitCard(pn *chainPanel, u Unit) *unitCard {
 		c.sel.Columns = 3
 		c.sel.OnPick = pick(ChorusModeParam)
 		c.sel.SetSelected(stepOf(v[UnitParamID(u.Slot, ChorusModeParam)], len(ChorusModeNames)), nil)
-		c.section.Knobs = []*plugui.Knob{knob(ChorusMixParam, "How much of the chorus is heard")}
+		c.section.Knobs = []*plugui.Knob{knob(ChorusMixParam)}
 		c.section.Add(c.sel, 64)
 	case Phaser:
-		c.section.Knobs = []*plugui.Knob{
-			knob(PhaserRateParam, "How fast the notches sweep"),
-			knob(PhaserDepthParam, "How far the notches sweep"),
-			knob(PhaserFeedbackParam, "How much goes round again, which sharpens the notches"),
-			knob(PhaserMixParam, "How much of the phaser is heard: all of it makes the deepest notches"),
-		}
+		c.section.Knobs = []*plugui.Knob{knob(PhaserRateParam), knob(PhaserDepthParam), knob(PhaserFeedbackParam),
+			knob(PhaserMixParam)}
 	case Crush:
 		c.toggle = plugui.NewSelector("Dither", []string{"Off", "On"}, ditherTips)
 		c.toggle.OnPick = pick(CrushDitherParam)
 		c.toggle.SetSelected(stepOf(v[UnitParamID(u.Slot, CrushDitherParam)], 2), nil)
-		c.section.Knobs = []*plugui.Knob{knob(CrushBitsParam, "How many bits each sample keeps: fewer, the grittier"),
-			knob(CrushRateParam, "How often a sample is taken and held: lower, the duller and the more it rings"),
-			knob(CrushSmoothParam, "How far the highs the rate cannot carry are taken away first, rather than folding back down"),
-			knob(CrushMixParam, "How much of the crush is heard")}
+		c.section.Knobs = []*plugui.Knob{knob(CrushBitsParam), knob(CrushRateParam), knob(CrushSmoothParam),
+			knob(CrushMixParam)}
 		c.section.Add(c.toggle, 56)
 	default:
 		c.sel = plugui.NewSelector("Type", DistortTypeNames, distortTips)
@@ -146,9 +139,7 @@ func newUnitCard(pn *chainPanel, u Unit) *unitCard {
 		c.toggle = plugui.NewSelector("Auto gain", []string{"Off", "On"}, autoGainTips)
 		c.toggle.OnPick = pick(DistortAutoParam)
 		c.toggle.SetSelected(stepOf(v[UnitParamID(u.Slot, DistortAutoParam)], 2), nil)
-		c.section.Knobs = []*plugui.Knob{knob(DistortDriveParam, "How hard the sound is driven"),
-			knob(DistortMixParam, "How much of the distortion is heard"),
-			knob(DistortOutputParam, "How far the sound is turned up or down, after the mix")}
+		c.section.Knobs = []*plugui.Knob{knob(DistortDriveParam), knob(DistortMixParam), knob(DistortOutputParam)}
 		c.section.Add(c.sel, 56).Add(c.toggle, 56)
 	}
 	c.remove = widget.NewIconButton(icon.X, "Remove the "+strings.ToLower(kindName[u.Kind]))

@@ -186,8 +186,8 @@ type panel struct {
 func newPanel(p *plugin, h plug.Host, full bool) *panel {
 	v := &panel{p: p, h: h, full: full, st: p.sound(), turn: anim.NewFloat(1)}
 	v.Add(v.turn)
-	v.prev = widget.NewIconButton(icon.ChevronLeft, "The sound before")
-	v.next = widget.NewIconButton(icon.ChevronRight, "The next sound")
+	v.prev = widget.NewIconButton(icon.ChevronLeft, "Switch to the previous sound in this group")
+	v.next = widget.NewIconButton(icon.ChevronRight, "Switch to the next sound in this group")
 	v.prev.OnClick = func(u *gunim.UI) gunim.Intent { v.skip(-1, u); return nil }
 	v.next.OnClick = func(u *gunim.UI) gunim.Intent { v.skip(1, u); return nil }
 	v.sections = []*plugui.Section{

@@ -5,7 +5,7 @@ go 1.27.1
 require (
 	github.com/bodgit/sevenzip v1.6.5
 	github.com/jfreymuth/oggvorbis v1.0.5
-	github.com/marrasen/gunim v0.0.0-20261212133052-80171cc20103
+	github.com/marrasen/gunim v0.0.0-20261213113724-b3d57ce45374
 	github.com/ulikunitz/xz v0.5.17
 )
 
