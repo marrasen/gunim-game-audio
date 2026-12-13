@@ -519,9 +519,9 @@ func (e *patchEditor) oscCard(i int) *plugui.Section {
 				helps("How long the bend takes to fall from the Index to the Held level."),
 			f("Held", 0, 1, 0, func(x *synth.Osc) *float64 { return &x.Sustain }).
 				helps("How much of the Index is left after the fall. Left falls to a pure sine. Right doesn't fall."))
-	case "pulse", "square", "nespulse", "sawtri", "pulsetri", "pulsesaw":
+	case "pulse", "square", "nespulse", "pulsetri", "pulsesaw":
 		specs = append(specs, f("Width", 0.05, 0.95, 0.5, func(x *synth.Osc) *float64 { return &x.Width }).
-			helps("The width of the pulse wave. 0.50 is a square. Narrow sounds thin and nasal."))
+			helps("The width of the pulse, which changes the tone. Narrow sounds thin and nasal."))
 	}
 	sec := e.card(fmt.Sprintf("OSC %d", i+1), specs...)
 	picked := func(pt *synth.Patch) int {

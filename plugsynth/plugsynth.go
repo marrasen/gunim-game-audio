@@ -122,7 +122,7 @@ var Descriptor = plug.Descriptor{
 		{
 			ID: CutoffID, Name: "Cutoff", Unit: "oct", Min: -4, Max: 4, Flags: plug.Automatable,
 			Format: func(v float64) string { return fmt.Sprintf("%+.1f oct", v) },
-			Help:   "Moves the filter's cutoff up or down from where the sound sets it, in octaves. Up is brighter.",
+			Help:   "Moves the filter's cutoff up or down from where the sound sets it, in octaves.",
 		},
 		{
 			ID: ResID, Name: "Resonance", Min: -1, Max: 1, Flags: plug.Automatable,
@@ -174,7 +174,8 @@ var Descriptor = plug.Descriptor{
 			Help:   "Moves every note up or down, in semitones.",
 		},
 		{ID: WidthID, Name: "Width", Min: -0.5, Max: 0.5, Flags: plug.Automatable, Format: signed,
-			Help: "Widens or narrows pulse waves, which changes their tone. Other waves aren't changed."},
+			Help: "Widens or narrows the Pulse and NES pulse waves, which changes their tone. Other waves, Pulse·tri and " +
+				"Pulse·saw too, aren't changed."},
 		{
 			ID: FMID, Name: "FM", Unit: "oct", Min: -4, Max: 4, Flags: plug.Automatable,
 			Format: func(v float64) string { return fmt.Sprintf("%+.1f oct", v) },

@@ -56,8 +56,6 @@ func delayView(s plug.Size, h plug.Host) gunim.Node {
 	echoes := plugui.NewSection(h, &DelayDescriptor, "ECHOES", 0, FeedbackID).Add(stereo, 48)
 	filter := plugui.NewSection(h, &DelayDescriptor, "FEEDBACK FILTER", 0, LowCutID, HighCutID)
 	out := plugui.NewSection(h, &DelayDescriptor, "OUTPUT", 0, DelayMixID)
-	syncPrm, _ := DelayDescriptor.Param(SyncID)
-	sync.Switch.Help = syncPrm.Help
 	pn := newPanel(h, v, disp, sync, free, echoes, filter, out)
 	show := func(u *gunim.UI) {
 		note.SetSelected(stepOf(v[NoteID], len(NoteNames)), u)

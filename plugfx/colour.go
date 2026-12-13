@@ -120,8 +120,8 @@ var unitParams = map[string][]plug.Param{
 		{ID: DistortMixParam, Name: "Mix", Unit: "%", Max: 100, Default: 100, Flags: plug.Automatable, Format: percent,
 			Help: "The balance of distorted and clean sound. At 100% only the distortion is heard."},
 		{ID: DistortAutoParam, Name: "Auto gain", Max: 1, Default: 1, Steps: 1, Flags: plug.Automatable, Format: onOff,
-			Help: "Matches the distortion's loudness to the sound going in, however hard it drives. Off, more drive " +
-				"is louder."},
+			Help: "Matches the distortion's loudness to the sound going in, however hard it drives. Off, the " +
+				"loudness changes with the drive."},
 		{ID: DistortOutputParam, Name: "Output", Unit: "dB", Min: -24, Max: 12, Flags: plug.Automatable,
 			Format: decibels, Help: "Turns the sound up or down after the mix."},
 	},

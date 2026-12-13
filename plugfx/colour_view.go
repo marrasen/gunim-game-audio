@@ -72,7 +72,7 @@ var (
 	ditherTips = []string{"No noise is added. The steps between levels sound as a grainy edge",
 		"A little noise is added before each sample is reduced. It trades the grain for a soft hiss. " +
 			"It has no effect at 1 bit"}
-	autoGainTips = []string{"The distortion is louder the harder it drives",
+	autoGainTips = []string{"The distortion's loudness changes with the drive",
 		"The distortion is as loud as the sound going in, however hard it drives"}
 )
 
