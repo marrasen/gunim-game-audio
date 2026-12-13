@@ -43,7 +43,7 @@ const (
 // The parameters' IDs after the gap.
 const (
 	// JitterID adds a random value to the wave, held for a 32nd of a
-	// cycle, from 0 to 1 of its height.
+	// cycle, at full up to half its height either way.
 	JitterID uint32 = iota + 13
 	// SmoothID rounds the wave off: each value is the wave's average
 	// over a window about it, as wide as half a cycle at full.
@@ -223,32 +223,49 @@ var Descriptor = plug.Descriptor{
 	},
 	Params: []plug.Param{
 		{ID: ShapeID, Name: "Shape", Max: float64(len(Shapes) - 1), Steps: len(Shapes) - 1, Flags: plug.Automatable,
-			Format: named(Shapes)},
-		{ID: SyncID, Name: "Sync", Max: 1, Default: 1, Steps: 1, Flags: plug.Automatable, Format: onOff("Hz", "Tempo")},
+			Format: named(Shapes), Help: "The shape of the wave the LFO sends."},
+		{ID: SyncID, Name: "Sync", Max: 1, Default: 1, Steps: 1, Flags: plug.Automatable, Format: onOff("Hz", "Tempo"),
+			Help: "Times the wave to the song's tempo, by the Note setting. Off, the Rate knob sets its speed in hertz."},
 		{ID: RateID, Name: "Rate", Unit: "Hz", Min: 0.01, Max: 40, Default: 1, Log: true, Flags: plug.Automatable,
 			Format: func(v float64) string {
 				if v < 1 {
 					return fmt.Sprintf("%.3f Hz", v)
 				}
 				return fmt.Sprintf("%.2f Hz", v)
-			}},
+			},
+			Help: "How fast the wave runs, in cycles a second, while Sync is off."},
 		{ID: NoteID, Name: "Note", Max: float64(len(Notes) - 1), Default: 3, Steps: len(Notes) - 1,
-			Flags: plug.Automatable, Format: named(Notes)},
-		{ID: StartID, Name: "Start", Max: float64(len(Starts) - 1), Steps: len(Starts) - 1, Format: named(Starts)},
+			Flags: plug.Automatable, Format: named(Notes),
+			Help: "How long a cycle lasts, as a note length at the song's tempo, while Sync is on."},
+		{ID: StartID, Name: "Start", Max: float64(len(Starts) - 1), Steps: len(Starts) - 1, Format: named(Starts),
+			Help: "Where the cycle is counted from: the song's start, where play starts, or on through stops and jumps."},
 		{ID: PhaseID, Name: "Phase", Unit: "°", Max: 360, Flags: plug.Automatable,
-			Format: func(v float64) string { return fmt.Sprintf("%.0f°", v) }},
-		{ID: DepthID, Name: "Depth", Max: 1, Default: 1, Flags: plug.Automatable, Format: percent},
+			Format: func(v float64) string { return fmt.Sprintf("%.0f°", v) },
+			Help:   "Moves the wave along its cycle. 180° starts it half a cycle on."},
+		{ID: DepthID, Name: "Depth", Max: 1, Default: 1, Flags: plug.Automatable, Format: percent,
+			Help: "How far the wave swings. 0% gives a flat line at the offset."},
 		{ID: OffsetID, Name: "Offset", Min: -1, Max: 1, Flags: plug.Automatable,
-			Format: func(v float64) string { return fmt.Sprintf("%+.2f", v) }},
-		{ID: UnipolarID, Name: "Polarity", Max: 1, Steps: 1, Flags: plug.Automatable, Format: onOff("±", "+")},
-		{ID: SeedID, Name: "Seed", Max: 999, Steps: 999, Format: func(v float64) string { return fmt.Sprintf("%.0f", v) }},
-		{ID: JitterID, Name: "Jitter", Max: 1, Flags: plug.Automatable, Format: percent},
-		{ID: SmoothID, Name: "Smooth", Max: 1, Flags: plug.Automatable, Format: percent},
-		{ID: GlideID, Name: "Glide", Max: 1, Flags: plug.Automatable, Format: percent},
-		{ID: WidthID, Name: "Width", Max: 1, Default: 0.25, Flags: plug.Automatable, Format: percent},
-		{ID: ValueID, Name: "Value", Min: -1, Max: 1, Flags: plug.ReadOnly | plug.Hidden},
-		{ID: CycleID, Name: "Cycle", Max: 1, Flags: plug.ReadOnly | plug.Hidden},
-		{ID: HitsID, Name: "Hits", Max: 255, Flags: plug.ReadOnly | plug.Hidden},
+			Format: func(v float64) string { return fmt.Sprintf("%+.2f", v) },
+			Help:   "Moves the whole wave up or down. The output is cut off at -1 and 1."},
+		{ID: UnipolarID, Name: "Polarity", Max: 1, Steps: 1, Flags: plug.Automatable, Format: onOff("±", "+"),
+			Help: "Runs the wave from -1 to 1, or from 0 to 1 when unipolar."},
+		{ID: SeedID, Name: "Seed", Max: 999, Steps: 999, Format: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+			Help: "Sets the random values of the random shapes and the jitter. The same seed gives the same values."},
+		{ID: JitterID, Name: "Jitter", Max: 1, Flags: plug.Automatable, Format: percent,
+			Help: "Adds a random wobble to the wave, a new value 32 times a cycle. 100% moves it up or down by up to " +
+				"half its height."},
+		{ID: SmoothID, Name: "Smooth", Max: 1, Flags: plug.Automatable, Format: percent,
+			Help: "Rounds off the wave's corners and steps. 100% averages it over half a cycle."},
+		{ID: GlideID, Name: "Glide", Max: 1, Flags: plug.Automatable, Format: percent,
+			Help: "How much of each step of the Steps shape slides from the step before. 0% jumps."},
+		{ID: WidthID, Name: "Width", Max: 1, Default: 0.25, Flags: plug.Automatable, Format: percent,
+			Help: "How much of each cycle the Pulse shape is high."},
+		{ID: ValueID, Name: "Value", Min: -1, Max: 1, Flags: plug.ReadOnly | plug.Hidden,
+			Help: "The value the LFO sends now."},
+		{ID: CycleID, Name: "Cycle", Max: 1, Flags: plug.ReadOnly | plug.Hidden,
+			Help: "How far through its cycle the wave is now."},
+		{ID: HitsID, Name: "Hits", Max: 255, Flags: plug.ReadOnly | plug.Hidden,
+			Help: "How many hits the Retrigger input has had, counting up to 255 and then from 0."},
 	},
 	New: func(plug.Host) plug.Plugin { return newPlugin() },
 }

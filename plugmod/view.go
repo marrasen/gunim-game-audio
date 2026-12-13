@@ -414,13 +414,14 @@ var (
 	polarityTips = []string{"From -1 to 1, about the parameter's value", "From 0 to 1, up from the parameter's value"}
 )
 
-// stepNames are the step counts, as the Steps selector names them.
-var stepNames = func() []string {
-	n := make([]string, MaxSteps)
-	for i := range n {
-		n[i] = strconv.Itoa(i + 1)
+// stepNames are the step counts, as the Steps selector names them, and stepTips their tips.
+var stepNames, stepTips = func() (names, tips []string) {
+	for i := range MaxSteps {
+		names = append(names, strconv.Itoa(i+1))
+		tips = append(tips, "The Steps shape plays "+strconv.Itoa(i+1)+" steps a cycle")
 	}
-	return n
+	tips[0] = "The Steps shape plays 1 step a cycle"
+	return names, tips
 }()
 
 // panel is the scope over the controls, in their sections.
@@ -453,10 +454,9 @@ const (
 
 func newPanel(h plug.Host, p *plugin, full bool) *panel {
 	v := &panel{h: h, p: p, sc: newScope(h, p, full, true), full: full}
-	knob := func(id uint32, tip string) *plugui.Knob {
+	knob := func(id uint32) *plugui.Knob {
 		prm, _ := Descriptor.Param(id)
 		k := plugui.NewKnob(h, prm)
-		k.Tooltip = tip
 		v.knobs = append(v.knobs, k)
 		return k
 	}
@@ -478,30 +478,27 @@ func newPanel(h plug.Host, p *plugin, full bool) *panel {
 	v.sync = selector(SyncID, "Sync", []string{"Hz", "Tempo"}, syncTips)
 	v.start = selector(StartID, "Start", Starts, startTips)
 	v.polarity = selector(UnipolarID, "Polarity", []string{"Bipolar", "Unipolar"}, polarityTips)
-	v.count = plugui.NewSelector("Steps", stepNames, nil)
+	v.count = plugui.NewSelector("Steps", stepNames, stepTips)
 	v.count.Columns = 8
 	v.count.OnPick = func(i int, u *gunim.UI) {
 		v.edit("Steps", u, func(st State) State { return st.withCount(i + 1) })
 	}
-	v.rate = &rateKnob{
-		rate: knob(RateID, "How fast the wave runs, in cycles a second"),
-		note: knob(NoteID, "How long a cycle lasts, in note values of the song's tempo"),
-	}
+	v.rate = &rateKnob{rate: knob(RateID), note: knob(NoteID)}
 	section := func(name string) *plugui.Section { return plugui.NewSection(h, &Descriptor, name, 0) }
 	v.sections = []*plugui.Section{
 		section("WAVE").Add(v.shape, 112).
-			Add(knob(PhaseID, "Where in its cycle the wave starts"), plugui.KnobW).
-			Add(knob(WidthID, "How much of each cycle the pulse is high"), plugui.KnobW).
-			Add(knob(SeedID, "Which random values the random shapes and the jitter pick"), plugui.KnobW),
+			Add(knob(PhaseID), plugui.KnobW).
+			Add(knob(WidthID), plugui.KnobW).
+			Add(knob(SeedID), plugui.KnobW),
 		section("RATE").Add(v.sync, 48).Add(v.rate, plugui.KnobW).Add(v.start, 56),
 		section("CHARACTER").
-			Add(knob(JitterID, "Random wobble added to the wave"), plugui.KnobW).
-			Add(knob(SmoothID, "Rounds the wave's corners off, up to an average over half a cycle"), plugui.KnobW),
+			Add(knob(JitterID), plugui.KnobW).
+			Add(knob(SmoothID), plugui.KnobW),
 		section("STEPS").Add(v.count, 144).
-			Add(knob(GlideID, "How much of each step slides from the step before"), plugui.KnobW),
+			Add(knob(GlideID), plugui.KnobW),
 		section("OUTPUT").
-			Add(knob(DepthID, "How far the wave swings"), plugui.KnobW).
-			Add(knob(OffsetID, "Moves the wave up or down"), plugui.KnobW).
+			Add(knob(DepthID), plugui.KnobW).
+			Add(knob(OffsetID), plugui.KnobW).
 			Add(v.polarity, 56),
 	}
 	v.show(nil)
