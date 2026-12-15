@@ -24,8 +24,8 @@ const recorded = -1
 // RecordedReads are the deep settings a bank's recorded drum reads.
 const RecordedReads = FieldSweep | FieldSweepTime | FieldClick
 
-// RecordedHz is the pitch a [DrumShape] gives a recording at its own
-// pitch, which has no one pitch in Hz.
+// RecordedHz is the pitch a Relative [DrumShape] gives a sound at its own
+// pitch.
 const RecordedHz = 200
 
 // RecordedKit reports whether p plays the drum kit of a SoundFont bank,
@@ -344,7 +344,7 @@ func KitShape(p *Patch, key int, vel float64) (DrumShape, error) {
 		dr.mute = mute
 		return fontPeaks(f.Regions(p.Bank, p.Program, key, v127), &dr, key, v127)
 	}
-	sh := DrumShape{Reads: RecordedReads, Body: follow(partClick), Click: follow(partBody)}
+	sh := DrumShape{Reads: RecordedReads, Relative: true, Body: follow(partClick), Click: follow(partBody)}
 	sh.Noise = make([]float32, len(sh.Body))
 	sh.Pitch = make([]float32, len(sh.Body))
 	var s sfShape
