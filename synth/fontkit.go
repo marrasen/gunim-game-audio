@@ -130,11 +130,16 @@ func (d *drum) plays() *drum {
 	return d
 }
 
+// elsewhere reports whether d plays a recording from elsewhere than its
+// kit's bank.
+func (d *drum) elsewhere() bool { return d != nil && d.src != nil }
+
 // chokeOpen chokes the open hat of a bank's kit that sounds in one part,
 // as the closed hat or the pedal, the drum on note key, is struck: one of
 // the engine's in hs, or, where the drum struck is the engine's, the
-// bank's in sf. The bank's own hats choke each other by their class.
-func chokeOpen(hs *hits, sf *sfVoices, key int, engine, live bool) {
+// bank's in sf, as where either hat's recording is from elsewhere. The
+// bank's own hats choke each other by their class.
+func chokeOpen(hs *hits, sf *sfVoices, key int, d *drum, live bool) {
 	if key != 42 && key != 44 {
 		return
 	}
@@ -145,11 +150,9 @@ func chokeOpen(hs *hits, sf *sfVoices, key int, engine, live bool) {
 			}
 		}
 	}
-	if !engine {
-		return
-	}
+	other := d.plays() != nil || d.elsewhere()
 	for i := range sf.vs {
-		if v := &sf.vs[i]; v.on && v.livePart == live && v.struck == 46 {
+		if v := &sf.vs[i]; v.on && v.livePart == live && v.struck == 46 && (other || v.elsewhere) {
 			v.choke()
 		}
 	}

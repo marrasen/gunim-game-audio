@@ -273,6 +273,19 @@ func keyOf(f *soundfont.Font, p soundfont.Preset, kit bool) float64 {
 // without Close leaves it as the collector takes it.
 var synths sync.Map // weak.Pointer[plugin] → struct{}
 
+// playsBank reports whether p, or a drum of its kit, plays the bank of name.
+func playsBank(p *synth.Patch, name string) bool {
+	if p.SoundFont == name {
+		return true
+	}
+	for _, d := range p.Kit {
+		if d.Recorded() && d.From.SoundFont == name {
+			return true
+		}
+	}
+	return false
+}
+
 // replay has each synth playing a sound of the bank of name play it
 // afresh, on the bank as it is registered now.
 func replay(name string) {
@@ -283,7 +296,7 @@ func replay(name string) {
 			return true
 		}
 		st := p.sound()
-		if st.Patch == nil || st.Patch.SoundFont != name {
+		if st.Patch == nil || !playsBank(st.Patch, name) {
 			return true
 		}
 		if snd, err := newSound(st.Patch); err == nil {

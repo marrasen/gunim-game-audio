@@ -725,7 +725,7 @@ func (t *track) playFont(pt *patch, n note) {
 		return
 	}
 	d := pt.fontDrum(key)
-	chokeOpen(t.hs, t.sf, key, d.plays() != nil, false)
+	chokeOpen(t.hs, t.sf, key, d, false)
 	if e := d.plays(); e != nil {
 		t.hs.play(*e, n.vel, n.pan, n.pitch, max(n.gate, 1), 0)
 		return
@@ -743,7 +743,7 @@ func (t *track) playRecording(pt *patch, d *drum, key int, n note) {
 	regions, at := pt.regionsOf(nil, d, key, vel)
 	for i := range regions {
 		v := t.sf.play(&regions[i], at, vel, max(n.gate, 1))
-		v.struck = key
+		v.struck, v.elsewhere = key, d.elsewhere()
 		v.fine = float64(n.pitch) - float64(key)
 		v.gainBy = float64(pt.gainOf(d))
 		pan := float32(regions[i].Pan) + n.pan

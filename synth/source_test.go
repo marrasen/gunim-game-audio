@@ -63,3 +63,29 @@ func TestADrumPlaysAnotherKitsRecording(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestASampledHatChokesAndPlaysIntoItsPart(t *testing.T) {
+	RegisterSample("own", NewSample(44100, tone(1000, 0.5)))
+	t.Cleanup(func() { RegisterSample("own", nil) })
+	d := Drum{From: DrumSource{Sample: "own"}}
+	kit := &Patch{Kind: "drums", Kit: map[string]Drum{"42": d, "46": d}}
+	in, err := NewInstrument(kit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.NoteOn(1, 46, 1, 0)
+	var hat Part
+	hat.L, hat.R = make([]float32, rate/20), make([]float32, rate/20)
+	l, r := make([]float32, rate/20), make([]float32, rate/20)
+	in.RenderParts(l, r, &[DrumParts]Part{HatPart: hat})
+	if highest(l) != 0 || highest(hat.L) < 0.3 {
+		t.Errorf("the hat peaks at %.2f in its own part and at %.2f in the main output", highest(hat.L), highest(l))
+	}
+	in.NoteOn(2, 42, 0, 0)
+	if rest := hear(in, 0.2); rms(rest[rate/20:rate/10]) > 0.01 {
+		t.Errorf("the open hat rings on at %.3f as the closed one is struck", rms(rest[rate/20:rate/10]))
+	}
+	if x, err := PreviewDrum(kit, "46", 0.1); err != nil || highest(x) < 0.3 {
+		t.Errorf("its preview peaks at %.2f: %v", highest(x), err)
+	}
+}

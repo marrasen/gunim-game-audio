@@ -93,13 +93,21 @@ func (in *Instrument) RenderSplit(l, r []float32, parts *[DrumParts]Part, ll, lr
 		}
 	}
 	if in.sf != nil {
-		shift := float64(in.p.live.tune)
+		// The kit's Tune moves a bank's kit alone, as none of the engine's
+		// drums follow it.
+		kit, shift := in.p.kind == kindDrums, float64(in.p.live.tune)
+		if kit {
+			shift = 0
+		}
 		for i := range in.sf.vs {
 			switch v := &in.sf.vs[i]; {
 			case !v.on:
 			case split && v.livePart:
 				v.shift = shift
 				v.render(ll, lr)
+			case kit && parts != nil && parts[drumParts[v.struck]].L != nil:
+				v.shift = shift
+				v.render(parts[drumParts[v.struck]].L, parts[drumParts[v.struck]].R)
 			default:
 				v.shift = shift
 				v.render(l, r)

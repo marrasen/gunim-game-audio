@@ -348,7 +348,7 @@ func (in *Instrument) noteOn(id int32, pitch, vel float64, group int32, turn int
 		if key := int(math.Round(pitch)); key >= 0 && key <= 127 && in.kit[key] != nil {
 			d := in.kit[key]
 			if in.sf != nil {
-				chokeOpen(in.hs, in.sf, key, d.plays() != nil, live)
+				chokeOpen(in.hs, in.sf, key, d, live)
 			}
 			if d.kind == recorded {
 				in.notes++
@@ -426,7 +426,7 @@ func (in *Instrument) playFont(note uint64, pitch, vel float64, seed uint64, liv
 		return
 	}
 	d := in.p.fontDrum(key)
-	chokeOpen(in.hs, in.sf, key, d.plays() != nil, live)
+	chokeOpen(in.hs, in.sf, key, d, live)
 	if e := d.plays(); e != nil {
 		in.hs.seed, in.hs.live = seed, live
 		h := in.hs.play(*e, float32(vel), float32(in.k.Pan), float32(pitch), rate/2, in.p.live.tune)
@@ -449,7 +449,7 @@ func (in *Instrument) playRecording(d *drum, key int, note uint64, pitch, vel fl
 	for i := range in.regions {
 		in.sf.part = live
 		v := in.sf.play(&in.regions[i], at, v127, 0)
-		v.note, v.livePart, v.struck = note, live, key
+		v.note, v.livePart, v.struck, v.elsewhere = note, live, key, d.elsewhere()
 		v.fine = pitch - float64(key)
 		v.gainBy = float64(in.p.gainOf(d))
 		reg := &v.reg
