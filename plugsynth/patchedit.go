@@ -988,6 +988,16 @@ func (e *patchEditor) kitCards() []*plugui.Section {
 			{prm: plug.Param{Name: "Pan", Min: -1, Max: 1, Format: pan, Help: "Moves this drum between the left and right speakers."}, get: func(pt *synth.Patch) float64 { return d(pt).Pan },
 				set: func(pt *synth.Patch, v float64) { set(func(x *synth.Drum) { x.Pan = v })(pt, v) }},
 		}
+		specs = append(specs,
+			knobSpec{prm: plug.Param{Name: "Filter", Min: -1, Max: 1, Format: percent,
+				Help: "Filters this drum. Left cuts the highs. Right cuts the lows. The middle does nothing."}, get: func(pt *synth.Patch) float64 { return d(pt).Filter },
+				set: func(pt *synth.Patch, v float64) { set(func(x *synth.Drum) { x.Filter = v })(pt, v) }},
+			knobSpec{prm: plug.Param{Name: "Drive", Max: 1, Format: percent, Help: "Distorts this drum. Left is clean."}, get: func(pt *synth.Patch) float64 { return d(pt).Drive },
+				set: func(pt *synth.Patch, v float64) { set(func(x *synth.Drum) { x.Drive = v })(pt, v) }},
+			knobSpec{prm: plug.Param{Name: "Velocity", Min: -1, Max: 1, Format: percent,
+				Help: "How much softer this drum plays when you hit it softly. Left plays every hit as loud as the hardest. Right makes soft hits much softer."},
+				get: func(pt *synth.Patch) float64 { return d(pt).Velocity },
+				set: func(pt *synth.Patch, v float64) { set(func(x *synth.Drum) { x.Velocity = v })(pt, v) }})
 		// The deep settings, those the drum reads.
 		reads := synth.DrumReads(e.pt.Kit[name], name)
 		if reads&synth.FieldSweep != 0 {

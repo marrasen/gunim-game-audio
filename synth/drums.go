@@ -54,6 +54,8 @@ type hit struct {
 	// frequencies of its metal, spread as they say.
 	dp deep
 	mf [6]float32
+	// fx is the drum's distortion and filter.
+	fx drumFX
 	// hz is the pitch it sounds at now, where it has one, for
 	// [DrumShape] to follow.
 	hz float32
@@ -71,6 +73,7 @@ func (h *hit) start(d drum, vel, pan, pitch float32, dur int64, tune float32, ag
 		h.noise = newRand(age*31 + 7)
 	}
 	h.dp = deepOf(&d, vel)
+	h.fx = fxOf(&d.Drum)
 	switch d.kind {
 	case drCowbell, drTR808Cowbell:
 		spreadOf(h.mf[:2], cowbellHz[:], h.dp.spread)
@@ -226,6 +229,7 @@ func (h *hit) render(l, r []float32, carry bool) {
 	g := h.vel * d.gain
 	pl, pr := panGains(h.pan)
 	e := &h.env
+	fx := h.fx.on()
 	for i := range l {
 		var s float32
 		switch d.kind {
@@ -394,6 +398,9 @@ func (h *hit) render(l, r []float32, carry bool) {
 		if h.choke > 0 {
 			h.fade *= h.choke
 		}
+		if fx {
+			s = h.fx.step(s)
+		}
 		s *= g * h.fade
 		l[i] += s * pl
 		r[i] += s * pr
@@ -428,8 +435,23 @@ func (h *hit) restrike(vel float32, age uint64) {
 }
 
 // done reports whether the hit has played to its end, faded out from a
-// choke, or fallen silent.
-func (h *hit) done() bool { return h.t > h.end || h.fade < 1e-4 || h.silent() }
+// choke, or fallen silent. It starts a driven hit fading there, and
+// reports it done once it has.
+func (h *hit) done() bool {
+	if h.fade < 1e-4 {
+		return true
+	}
+	if h.t <= h.end && !h.silent() {
+		return false
+	}
+	if h.fx.pre == 0 {
+		return true
+	}
+	if h.choke == 0 {
+		h.choke = driveFade
+	}
+	return false
+}
 
 // silent reports whether every envelope of the hit has fallen past
 // hearing, -54 dB, so it can end before its time.
@@ -584,6 +606,7 @@ func (hh *hits) seedAll() {
 // one whose settings have changed since rings out beside the new hit.
 func (hh *hits) play(d drum, vel, pan, pitch float32, dur int64, tune float32) *hit {
 	hh.age++
+	vel = float32(d.velOf(float64(vel)))
 	live := hh.live
 	hh.live = false
 	if isModal(d.kind) {
