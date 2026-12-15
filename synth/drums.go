@@ -580,14 +580,15 @@ func (hh *hits) seedAll() {
 }
 
 // play sounds drum d, and returns the hit that sounds it. A closed hat
-// chokes an open one, and a modelled drum still ringing is struck again.
+// chokes an open one, and a modelled drum still ringing is struck again;
+// one whose settings have changed since rings out beside the new hit.
 func (hh *hits) play(d drum, vel, pan, pitch float32, dur int64, tune float32) *hit {
 	hh.age++
 	live := hh.live
 	hh.live = false
 	if isModal(d.kind) {
 		for i := range hh.hs {
-			if h := &hh.hs[i]; h.on && h.live == live && h.d.name == d.name && h.d.kind == d.kind && h.tune == tune && h.fade == 1 {
+			if h := &hh.hs[i]; h.on && h.live == live && h.d == d && h.tune == tune && h.fade == 1 {
 				hh.seeded(h)
 				h.restrike(vel, hh.age)
 				return h

@@ -725,6 +725,7 @@ func (t *track) playFont(pt *patch, n note) {
 		return
 	}
 	d := pt.fontDrum(key)
+	chokeOpen(t.hs, t.sf, key, d.plays() != nil, false)
 	if e := d.plays(); e != nil {
 		t.hs.play(*e, n.vel, n.pan, n.pitch, max(n.gate, 1), 0)
 		return

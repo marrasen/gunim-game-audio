@@ -407,9 +407,10 @@ func (in *Instrument) playFont(note uint64, pitch, vel float64, seed uint64, liv
 		return
 	}
 	d := in.p.fontDrum(key)
+	chokeOpen(in.hs, in.sf, key, d.plays() != nil, live)
 	if e := d.plays(); e != nil {
 		in.hs.seed, in.hs.live = seed, live
-		h := in.hs.play(*e, float32(vel), 0, float32(pitch), rate/2, in.p.live.tune)
+		h := in.hs.play(*e, float32(vel), float32(in.k.Pan), float32(pitch), rate/2, in.p.live.tune)
 		h.part, h.live = drumParts[key], live
 		return
 	}
@@ -765,23 +766,24 @@ func (in *Instrument) Tail() float64 {
 	if in.p.kind == kindFont {
 		// A bank's release is its regions' own, a second or two at most
 		// for most; a cymbal or a held piano note rings longer.
-		tail := 1.0
+		tail, drums := 1.0, 0.0
 		if in.p.fontKit != nil {
 			for _, d := range in.p.fontKit {
-				if d != nil {
+				if e := d.plays(); e != nil {
+					drums = max(drums, drumTail*max(e.Decay, 1))
+				} else if d != nil {
 					tail = max(tail, d.Decay)
 				}
 			}
 		}
-		return fontTail * tail * math.Exp2(in.k.Release)
+		return max(fontTail*tail*math.Exp2(in.k.Release), drums)
 	}
 	if in.p.kind != kindDrums {
 		return in.src.Amp.Release
 	}
-	// A crash rings longest, 6.6 s times its Decay.
 	tail := 0.0
 	for _, d := range in.p.kit {
-		tail = max(tail, 6.6*max(d.Decay, 1))
+		tail = max(tail, drumTail*max(d.Decay, 1))
 	}
 	return tail
 }
@@ -937,8 +939,12 @@ func (in *Instrument) LiveSounding() bool {
 }
 
 // fontTail is how long, in seconds, a SoundFont patch is taken to ring
-// once let go.
-const fontTail = 3
+// once let go, and drumTail how long the engine's longest drum, a crash,
+// rings at its own Decay.
+const (
+	fontTail = 3
+	drumTail = 6.6
+)
 
 // Retune plays next's patch in place of its own, the notes sounding as
 // well as those to come, where the two patches are alike in shape, as a

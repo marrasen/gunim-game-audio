@@ -189,3 +189,64 @@ func TestTheShapeOfABanksDrumIsItsRecordings(t *testing.T) {
 		t.Errorf("the 808's snare in its place reads %b", sh.Reads)
 	}
 }
+
+func TestAStretchedDrumThatHoldsItsLevelGetsNoLouder(t *testing.T) {
+	// A tone that holds for half a second and then stops, as a whistle.
+	frames := make([]int16, 44100)
+	for i := range 22050 {
+		frames[i] = int16(16000 * math.Sin(float64(i)/5))
+	}
+	f, err := soundfont.Read(bytes.NewReader(sftest.BuildDrum(frames)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	RegisterSoundFont("fontkit-hold", f)
+	t.Cleanup(func() { RegisterSoundFont("fontkit-hold", nil) })
+	own, long := highest(hitKit(t, "fontkit-hold", Drum{})), highest(hitKit(t, "fontkit-hold", Drum{Decay: 4}))
+	if long > own*1.02 {
+		t.Errorf("at Decay 4 it peaks at %.3f, and at %.3f by itself", long, own)
+	}
+}
+
+func TestAnEditReachesAModelledDrumStillRinging(t *testing.T) {
+	drumFont(t, "fontkit-edit")
+	kit := func(gain float64) *Instrument {
+		in, err := NewInstrument(&Patch{SoundFont: "fontkit-edit", Bank: DrumBank, Kit: map[string]Drum{"38": {Type: "msnare", Gain: gain}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return in
+	}
+	in := kit(1)
+	in.NoteOn(1, 38, 1, 0)
+	loud := highest(hear(in, 0.2))
+	if !in.Retune(kit(0.05)) {
+		t.Fatal("the kit does not take the edit")
+	}
+	in.NoteOn(2, 38, 1, 0)
+	if soft := highest(hear(in, 0.2)); soft > loud/2 {
+		t.Errorf("turned down to 0.05 it peaks at %.3f, and at %.3f before", soft, loud)
+	}
+}
+
+func TestAClosedHatChokesAnOpenOneOfTheOtherKind(t *testing.T) {
+	drumFont(t, "fontkit-hats")
+	in, err := NewInstrument(&Patch{SoundFont: "fontkit-hats", Bank: DrumBank, Kit: map[string]Drum{"46": {Type: "mohat"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.NoteOn(1, 46, 1, 0)
+	hear(in, 0.05)
+	in.NoteOn(2, 42, 1, 0)
+	if in.hs.hs[0].choke == 0 {
+		t.Error("the bank's closed hat lets the modelled open hat ring")
+	}
+	if tail := in.Tail(); tail < drumTail {
+		t.Errorf("its tail is %.1f s, want %.1f for a modelled cymbal", tail, drumTail)
+	}
+}
+
+// highest is how high x stands.
+func highest(x []float32) float32 {
+	return max(slices.Max(x), -slices.Min(x))
+}

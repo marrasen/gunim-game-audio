@@ -88,7 +88,8 @@ func (p *Patch) standIn() *Patch {
 		to.Gain = cmp.Or(to.Gain, 1) * cmp.Or(d.Gain, 1)
 		to.Pan = clamp64(to.Pan+d.Pan, -1, 1)
 		to.Click = clamp64(to.Click+d.Click, -1, 1)
-		to.Sweep, to.SweepTime, to.Noise, to.Spread = d.Sweep, d.SweepTime, d.Noise, d.Spread
+		to.Sweep, to.SweepTime = cmp.Or(d.Sweep, to.Sweep), cmp.Or(d.SweepTime, to.SweepTime)
+		to.Noise, to.Spread = cmp.Or(d.Noise, to.Noise), cmp.Or(d.Spread, to.Spread)
 		gm.Kit[n] = to
 	}
 	return gm
@@ -109,6 +110,31 @@ func (d *drum) plays() *drum {
 		return nil
 	}
 	return d
+}
+
+// chokeOpen chokes the open hat of a bank's kit that sounds in one part,
+// as the closed hat or the pedal, the drum on note key, is struck: one of
+// the engine's in hs, or, where the drum struck is the engine's, the
+// bank's in sf. The bank's own hats choke each other by their class.
+func chokeOpen(hs *hits, sf *sfVoices, key int, engine, live bool) {
+	if key != 42 && key != 44 {
+		return
+	}
+	if hs != nil {
+		for i := range hs.hs {
+			if h := &hs.hs[i]; h.on && h.live == live && h.d.name == "46" {
+				h.choke = 0.997
+			}
+		}
+	}
+	if !engine {
+		return
+	}
+	for i := range sf.vs {
+		if v := &sf.vs[i]; v.on && v.livePart == live && v.key == 46 {
+			v.choke()
+		}
+	}
 }
 
 // mixedKit reports whether one of the engine's drums plays in place of
@@ -139,6 +165,8 @@ const (
 	// and ringFade how long, in seconds, the end of the sample then fades.
 	ringMost = 30
 	ringFade = 0.02
+	// tuneMost is the most semitones Tune moves a recording.
+	tuneMost = 48
 )
 
 // sfShape is how a recorded drum's settings change a voice's sound.
@@ -149,6 +177,9 @@ type sfShape struct {
 	// onset the frame it is struck at.
 	fall        float64
 	peak, onset float64
+	// own is how the sample falls by itself, of frames frames.
+	own    soundfont.Fall
+	frames int
 	// body and strike are the levels of its body and of its strike.
 	body, strike float64
 	// shelf is the level of what lies over the Tone's pivot, lowA the
@@ -159,7 +190,7 @@ type sfShape struct {
 
 // shape has the voice play recorded drum d's settings.
 func (v *sfVoice) shape(d *drum) {
-	v.fine += d.Tune
+	v.fine += clamp64(d.Tune, -tuneMost, tuneMost)
 	v.gainBy *= float64(d.gain)
 	v.sh = sfShape{on: true, body: 1, strike: 1, shelf: 1}
 	s := &v.sh
@@ -172,15 +203,21 @@ func (v *sfVoice) shape(d *drum) {
 	if d.mute&partClick != 0 {
 		s.strike = 0
 	}
-	fall := v.r.Sample.Fall()
-	s.peak, s.onset = float64(fall.Peak), float64(fall.Onset)
-	if k := d.Decay; k > 0 && k != 1 {
+	k := d.Decay
+	if k <= 0 {
+		k = 1
+	}
+	if k != 1 || s.strike != s.body {
+		s.own, s.frames = v.r.Sample.Fall(), len(v.frames)
+		s.peak, s.onset = float64(s.own.Peak), float64(s.own.Onset)
+	}
+	if k != 1 {
 		vol := &v.reg.Vol
 		vol.Hold *= k
 		vol.Decay *= k
 		vol.Release *= k
 		if v.loopB == 0 {
-			s.fall = fall.Rate * (1/k - 1)
+			s.fall = s.own.Rate * (1/k - 1)
 		}
 	}
 	if t := clamp64(d.Tone, -1, 1); t != 0 {
@@ -208,7 +245,12 @@ func (s *sfShape) gain(pos, end, step float64) float64 {
 		return g
 	}
 	if pos > s.peak {
-		g *= min(math.Exp(-s.fall*(pos-s.peak)), math.Pow(10, ringMost/20.0))
+		by := min(math.Exp(-s.fall*(pos-s.peak)), math.Pow(10, ringMost/20.0))
+		if s.fall < 0 {
+			// The ring stands no higher than the sample's peak.
+			by = min(by, 1/max(s.own.LevelAt(pos, s.frames), 1e-6))
+		}
+		g *= by
 	}
 	if s.fall < 0 {
 		g *= min(max((end-pos)/(ringFade*rate*step), 0), 1)
