@@ -152,7 +152,7 @@ func NewInstrument(p *Patch) (*Instrument, error) {
 		if sampled {
 			gm := GMPatch(p.Program & 127)
 			if p.Bank == DrumBank || p.FontKit {
-				gm = GMKit(p.Program & 127)
+				gm = p.standIn()
 			}
 			if p.Gain != 0 {
 				gm.Gain *= p.Gain
@@ -175,6 +175,10 @@ func NewInstrument(p *Patch) (*Instrument, error) {
 		in.sf = newSFVoices(2 * max(c.poly, 16))
 		in.sf.live = true
 		in.regions = make([]soundfont.Region, 0, 16)
+		if c.mixedKit() {
+			in.hs = newHits(16)
+			in.hs.seedAll()
+		}
 		return in, nil
 	}
 	if c.kind == kindDrums {
@@ -183,9 +187,7 @@ func NewInstrument(p *Patch) (*Instrument, error) {
 		// it starts, as a song's track seeds its first hit's, by the
 		// hit's count from 1: a drum's first hit sounds as its first in
 		// a song does.
-		for i := range in.hs.hs {
-			in.hs.hs[i].noise = newRand(uint64(i+1)*31 + 7)
-		}
+		in.hs.seedAll()
 		for key := range in.kit {
 			if name := kitDrum(in.src.Kit, key); name != "" {
 				d := c.kit[name]
@@ -330,7 +332,7 @@ func (in *Instrument) noteOn(id int32, pitch, vel float64, group int32, turn int
 	case kindFont:
 		in.notes++
 		age = in.notes
-		in.playFont(age, pitch, vel, live)
+		in.playFont(age, pitch, vel, seed, live)
 	case kindDrums:
 		// A drum rings out by itself; the note is kept, voiceless, for
 		// Pass to hand on.
@@ -397,13 +399,21 @@ func (in *Instrument) SetOffline(on bool) {
 
 // playFont plays a SoundFont patch's note at pitch and velocity vel,
 // from 0 to 1, as note: each region the bank plays for it, through the
-// knobs as they stand.
-func (in *Instrument) playFont(note uint64, pitch, vel float64, live bool) {
+// knobs as they stand, or the engine's drum a kit has in its place,
+// whose random numbers start from seed.
+func (in *Instrument) playFont(note uint64, pitch, vel float64, seed uint64, live bool) {
 	key := int(math.Round(pitch))
 	if key < 0 || key > 127 {
 		return
 	}
-	v127 := min(max(int(vel*127+0.5), 1), 127)
+	d := in.p.fontDrum(key)
+	if e := d.plays(); e != nil {
+		in.hs.seed, in.hs.live = seed, live
+		h := in.hs.play(*e, float32(vel), 0, float32(pitch), rate/2, in.p.live.tune)
+		h.part, h.live = drumParts[key], live
+		return
+	}
+	v127 := vel127(vel)
 	src, k := in.orig, &in.k
 	in.regions = in.p.font.AppendRegions(in.regions[:0], src.Bank, src.Program, key, v127)
 	for i := range in.regions {
@@ -423,7 +433,12 @@ func (in *Instrument) playFont(note uint64, pitch, vel float64, live bool) {
 			reg.Cutoff = min(max(reg.Cutoff*math.Exp2(k.Cutoff), 20), 20000)
 			v.filtered = lowestCutoff(reg) < sfFilterTop
 		}
-		l, r := panGains(min(max(float32(reg.Pan+k.Pan), -1), 1))
+		pan := reg.Pan + k.Pan
+		if d != nil {
+			v.shape(d)
+			pan += d.Pan
+		}
+		l, r := panGains(min(max(float32(pan), -1), 1))
 		v.panL, v.panR = l, r
 	}
 }
@@ -750,7 +765,15 @@ func (in *Instrument) Tail() float64 {
 	if in.p.kind == kindFont {
 		// A bank's release is its regions' own, a second or two at most
 		// for most; a cymbal or a held piano note rings longer.
-		return fontTail * math.Exp2(in.k.Release)
+		tail := 1.0
+		if in.p.fontKit != nil {
+			for _, d := range in.p.fontKit {
+				if d != nil {
+					tail = max(tail, d.Decay)
+				}
+			}
+		}
+		return fontTail * tail * math.Exp2(in.k.Release)
 	}
 	if in.p.kind != kindDrums {
 		return in.src.Amp.Release
@@ -935,6 +958,9 @@ func (in *Instrument) Retune(next *Instrument) bool {
 	in.orig, in.src = next.orig, next.src
 	*in.p = *next.p
 	in.p.src, in.p.live = &in.src, live
+	if in.hs == nil {
+		in.hs = next.hs
+	}
 	in.SetKnobs(in.k)
 	if in.vs != nil {
 		for _, v := range in.vs.vs {

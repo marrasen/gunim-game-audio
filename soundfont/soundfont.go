@@ -96,6 +96,8 @@ type Sample struct {
 	done   atomic.Bool
 	frames []int16
 	f      *Font
+	// fall is how its sound dies away, once [Sample.Fall] is asked.
+	fall fall
 }
 
 // Frames returns the sample's frames, 16 bits each, decoding them first

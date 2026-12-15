@@ -55,6 +55,8 @@ type sfVoice struct {
 	// fine moves the note by a fraction of a semitone, as a song's
 	// tuning does, and gainBy turns it up or down, as its patch's gain.
 	fine, gainBy float64
+	// sh is how a kit's settings for the drum it plays change it.
+	sh sfShape
 }
 
 // sfStep returns the sample's frames a frame of output moves through,
@@ -173,6 +175,13 @@ func (v *sfVoice) render(l, r []float32) {
 		if reg.ModLFOToVolume != 0 {
 			gain *= math.Pow(10, mlfo*reg.ModLFOToVolume/20)
 		}
+		if v.sh.on {
+			by := v.sh.gain(v.pos, float64(v.end), step)
+			gain *= by
+			if v.sh.fall > 0 && by < 1e-5 && v.pos > v.sh.peak {
+				v.on = false
+			}
+		}
 		// The filter, closing as the velocity falls where the region's
 		// modulators say, as the SoundFont's default one has it.
 		cutHz := reg.Cutoff * math.Pow(2, (mod*reg.ModToFilter+mlfo*reg.ModLFOToFilter)/1200)
@@ -207,6 +216,9 @@ func (v *sfVoice) render(l, r []float32) {
 			s := (a + (b-a)*f) / 32768
 			if filtered {
 				s, _, _ = v.fl.step(s)
+			}
+			if v.sh.on {
+				s = v.sh.tone(s)
 			}
 			g := g0 + (g1-g0)*float32(i+1)/float32(m)
 			l[at+i] += s * g * v.panL

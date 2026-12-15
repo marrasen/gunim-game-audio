@@ -571,6 +571,14 @@ type hits struct {
 
 func newHits(n int) *hits { return &hits{hs: make([]hit, n)} }
 
+// seedAll gives each hit its random numbers, as its first hit in a song
+// has them, so a hit takes nothing new as it starts.
+func (hh *hits) seedAll() {
+	for i := range hh.hs {
+		hh.hs[i].noise = newRand(uint64(i+1)*31 + 7)
+	}
+}
+
 // play sounds drum d, and returns the hit that sounds it. A closed hat
 // chokes an open one, and a modelled drum still ringing is struck again.
 func (hh *hits) play(d drum, vel, pan, pitch float32, dur int64, tune float32) *hit {

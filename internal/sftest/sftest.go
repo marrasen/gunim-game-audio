@@ -12,7 +12,23 @@ import (
 // a release of about a tenth of a second and the pan hard right. A drum
 // kit, program 0 of bank 128, plays the same instrument on keys 36 to 38
 // only.
-func Build() []byte { return build(nil) }
+func Build() []byte { return bankOf(nil, square(), true) }
+
+// BuildDrum returns a bank of the same shape whose one instrument plays
+// frames once, at 44100 Hz, at its root key, 38.
+func BuildDrum(frames []int16) []byte { return bankOf(nil, frames, false) }
+
+// square is 100 frames of a square, and 46 more after its end.
+func square() []int16 {
+	out := make([]int16, 100+46)
+	for i := range out {
+		out[i] = 12000
+		if i%100 >= 50 {
+			out[i] = -12000
+		}
+	}
+	return out
+}
 
 // BuildLow returns the same bank with an sm24 chunk of low bytes, n of
 // them, on a whole bank's samples: 146.
@@ -21,11 +37,17 @@ func BuildLow(n int) []byte {
 	for i := range low {
 		low[i] = byte(i + 1)
 	}
-	return build(low)
+	return bankOf(low, square(), true)
 }
 
-// build returns the bank with low as its sm24 chunk, where it isn't nil.
-func build(low []byte) []byte {
+// bankOf returns the bank of frames with low as its sm24 chunk, where it
+// isn't nil: the first 100 looped at root key 60, or all played once at
+// root key 38.
+func bankOf(low []byte, frames []int16, loop bool) []byte {
+	end, root, mode := uint32(len(frames)), uint8(38), uint16(0)
+	if loop {
+		end, root, mode = 100, 60, 1
+	}
 	le := func(b *bytes.Buffer, v ...any) {
 		for _, x := range v {
 			_ = binary.Write(b, binary.LittleEndian, x)
@@ -50,13 +72,7 @@ func build(low []byte) []byte {
 	}
 	name := func(s string, n int) []byte { b := make([]byte, n); copy(b, s); return b }
 	var smpl bytes.Buffer
-	for i := range 100 + 46 {
-		v := int16(12000)
-		if i%100 >= 50 {
-			v = -12000
-		}
-		le(&smpl, v)
-	}
+	le(&smpl, frames)
 	var phdr, pbag, pmod, pgen, inst, ibag, imod, igen, shdr bytes.Buffer
 	phdr.Write(name("Square", 20))
 	le(&phdr, uint16(0), uint16(0), uint16(0), uint32(0), uint32(0), uint32(0))
@@ -77,13 +93,13 @@ func build(low []byte) []byte {
 	imod.Write(make([]byte, 10))
 	le(&igen,
 		uint16(43), uint8(0), uint8(127), // keys 0 to 127
-		uint16(54), uint16(1), // looped
+		uint16(54), mode, // looped
 		uint16(17), int16(500), // hard right
 		uint16(38), int16(-4000), // release, about 0.1 s
 		uint16(53), uint16(0), // the sample
 		uint16(0), uint16(0))
 	shdr.Write(name("square", 20))
-	le(&shdr, uint32(0), uint32(100), uint32(0), uint32(100), uint32(44100), uint8(60), int8(0), uint16(0), uint16(1))
+	le(&shdr, uint32(0), end, uint32(0), end, uint32(44100), root, int8(0), uint16(0), uint16(1))
 	shdr.Write(name("EOS", 20))
 	le(&shdr, uint32(0), uint32(0), uint32(0), uint32(0), uint32(0), uint8(0), int8(0), uint16(0), uint16(0))
 	info := list("INFO", chunk("ifil", []byte{2, 0, 1, 0}), chunk("INAM", []byte("Test Bank\x00")))

@@ -81,6 +81,11 @@ type Patch struct {
 	// sn, cp, hh, oh, rim, lt, mt, ht, cr, rd, sh, snap, tim, boom,
 	// riser, down, the syn-toms syn1 to syn3, cb, a cowbell, bd9, a
 	// TR-909's kick, mtl, a metal hit, or tamb, a tambourine; see Drum.
+	//
+	// A SoundFont bank's kit plays the bank's recorded drums, and Kit
+	// changes them, each by its note, as "38": its Tune, its Decay, its
+	// Tone, here from -1, darker, to 1, its Gain, Pan and Click. An entry
+	// with a Type plays the engine's drum of it in place of the bank's.
 	Kit map[string]Drum
 	// Gain is the patch's level, 1 by default.
 	Gain float64
@@ -516,8 +521,10 @@ type patch struct {
 	poly    int
 	kit     map[string]drum
 	gain    float32
-	// font is the bank a SoundFont patch plays.
-	font *soundfont.Font
+	// font is the bank a SoundFont patch plays, and fontKit the drums a
+	// bank's kit changes, by note; nil where it changes none.
+	font    *soundfont.Font
+	fontKit *[128]*drum
 	// live is how an Instrument's knobs and its notes' controllers move
 	// the patch as it plays; nil for a song's.
 	live *liveCtl
@@ -615,6 +622,10 @@ func (p *Patch) compile(name string) (*patch, error) {
 				c.poly = 16
 			}
 			c.poly = min(c.poly, 48)
+			var err error
+			if c.fontKit, err = p.fontKit(name); err != nil {
+				return nil, err
+			}
 			return c, nil
 		}
 		// No bank: the patch as its other fields say, or General MIDI's.
@@ -624,7 +635,7 @@ func (p *Patch) compile(name string) (*patch, error) {
 			gm := GMPatch(p.Program & 127)
 			if p.Bank == DrumBank || p.FontKit {
 				// A bank's kit: General MIDI's kit of its program.
-				gm = GMKit(p.Program & 127)
+				gm = p.standIn()
 			}
 			if p.Gain != 0 {
 				gm.Gain *= p.Gain
