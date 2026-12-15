@@ -658,7 +658,12 @@ func (t *track) retune(ct *ctrack) {
 	t.c = ct
 	p := ct.patch
 	if p.kind == kindFont {
-		t.vs, t.hs = nil, nil
+		t.vs = nil
+		if !p.mixedKit() {
+			t.hs = nil
+		} else if t.hs == nil {
+			t.hs = newHits(16)
+		}
 		if t.sf == nil || len(t.sf.vs) < p.poly {
 			t.sf = newSFVoices(p.poly)
 		}
@@ -719,14 +724,25 @@ func (t *track) playFont(pt *patch, n note) {
 	if key < 0 || key > 127 {
 		return
 	}
-	vel := min(max(int(n.vel*127+0.5), 1), 127)
+	d := pt.fontDrum(key)
+	chokeOpen(t.hs, t.sf, key, d.plays() != nil, false)
+	if e := d.plays(); e != nil {
+		t.hs.play(*e, n.vel, n.pan, n.pitch, max(n.gate, 1), 0)
+		return
+	}
+	vel := vel127(float64(n.vel))
 	src := pt.src
 	regions := pt.font.Regions(src.Bank, src.Program, key, vel)
 	for i := range regions {
 		v := t.sf.play(&regions[i], key, vel, max(n.gate, 1))
 		v.fine = float64(n.pitch) - float64(key)
 		v.gainBy = float64(pt.gain)
-		l, r := panGains(min(max(float32(regions[i].Pan)+n.pan, -1), 1))
+		pan := float32(regions[i].Pan) + n.pan
+		if d != nil {
+			v.shape(d)
+			pan += float32(d.Pan)
+		}
+		l, r := panGains(min(max(pan, -1), 1))
 		v.panL, v.panR = l, r
 	}
 }

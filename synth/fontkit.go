@@ -1,0 +1,343 @@
+package synth
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/marrasen/gunim-game-audio/soundfont"
+)
+
+// A bank's kit plays the bank's recorded drums. Its patch's Kit changes
+// them, each by an entry named by the drum's note, as "38": Tune, Decay,
+// Tone, Gain, Pan and Click change the recording, and Type plays one of
+// the engine's drums in its place. Entries under other names play
+// nothing, and a drum with no entry plays as the bank has it.
+
+// recorded is the kind of a drum a bank's recording plays.
+const recorded = -1
+
+// RecordedReads are the deep settings a bank's recorded drum reads.
+const RecordedReads = FieldClick
+
+// RecordedKit reports whether p plays the drum kit of a SoundFont bank,
+// on the bank's recordings where the bank is registered.
+func (p *Patch) RecordedKit() bool {
+	return p.SoundFont != "" && p.Kind == "" && len(p.Osc) == 0 && p.Noise == 0 && (p.Bank == DrumBank || p.FontKit)
+}
+
+// noteOf returns the note name names, as 38 for "38", and whether it
+// names one.
+func noteOf(name string) (int, bool) {
+	k, err := strconv.Atoi(name)
+	return k, err == nil && k >= 0 && k < 128 && strconv.Itoa(k) == name
+}
+
+// fontKit returns the drums a bank's kit changes, by note, or nil where
+// p is no such kit or changes none. name names p in an error.
+func (p *Patch) fontKit(name string) (*[128]*drum, error) {
+	if !p.RecordedKit() {
+		return nil, nil
+	}
+	var out *[128]*drum
+	for n, d := range p.Kit {
+		key, ok := noteOf(n)
+		if !ok {
+			continue
+		}
+		dr := &drum{Drum: d, name: n, kind: recorded, gain: 1, key: key, prog: -1}
+		if d.Type != "" {
+			if dr.kind, ok = drumTypes[d.Type]; !ok {
+				return nil, fmt.Errorf("synth: patch %s has drum %s of type %q, which is none of %s", name, n, d.Type, strings.Join(sortedKeys(drumTypes), ", "))
+			}
+			dr.Tone = max(d.Tone, 0)
+			dr.gain = float32(cmp.Or(gmLevel[d.Type], 1))
+		}
+		if d.Gain != 0 {
+			dr.gain *= float32(d.Gain)
+		}
+		if out == nil {
+			out = new([128]*drum)
+		}
+		out[key] = dr
+	}
+	return out, nil
+}
+
+// standIn returns General MIDI's kit of p's program, which plays for a
+// bank's kit whose bank is missing, with the changes p's Kit makes.
+func (p *Patch) standIn() *Patch {
+	gm := GMKit(p.Program & 127)
+	for n, d := range p.Kit {
+		if _, ok := noteOf(n); !ok {
+			continue
+		}
+		to, ok := gm.Kit[n]
+		switch {
+		case d.Type != "":
+			to = Drum{Type: d.Type, Gain: gmLevel[d.Type]}
+		case !ok:
+			continue
+		}
+		to.Tune += d.Tune
+		to.Decay = cmp.Or(to.Decay, 1) * cmp.Or(d.Decay, 1)
+		to.Tone = clamp64(to.Tone+d.Tone, 0, 1)
+		to.Gain = cmp.Or(to.Gain, 1) * cmp.Or(d.Gain, 1)
+		to.Pan = clamp64(to.Pan+d.Pan, -1, 1)
+		to.Click = clamp64(to.Click+d.Click, -1, 1)
+		to.Sweep, to.SweepTime = cmp.Or(d.Sweep, to.Sweep), cmp.Or(d.SweepTime, to.SweepTime)
+		to.Noise, to.Spread = cmp.Or(d.Noise, to.Noise), cmp.Or(d.Spread, to.Spread)
+		gm.Kit[n] = to
+	}
+	return gm
+}
+
+// fontDrum returns the drum p's Kit has on note key, or nil for none.
+func (p *patch) fontDrum(key int) *drum {
+	if p.fontKit == nil {
+		return nil
+	}
+	return p.fontKit[key]
+}
+
+// plays returns drum d where one of the engine's plays in place of the
+// bank's, or nil.
+func (d *drum) plays() *drum {
+	if d == nil || d.kind == recorded {
+		return nil
+	}
+	return d
+}
+
+// chokeOpen chokes the open hat of a bank's kit that sounds in one part,
+// as the closed hat or the pedal, the drum on note key, is struck: one of
+// the engine's in hs, or, where the drum struck is the engine's, the
+// bank's in sf. The bank's own hats choke each other by their class.
+func chokeOpen(hs *hits, sf *sfVoices, key int, engine, live bool) {
+	if key != 42 && key != 44 {
+		return
+	}
+	if hs != nil {
+		for i := range hs.hs {
+			if h := &hs.hs[i]; h.on && h.live == live && h.d.name == "46" {
+				h.choke = 0.997
+			}
+		}
+	}
+	if !engine {
+		return
+	}
+	for i := range sf.vs {
+		if v := &sf.vs[i]; v.on && v.livePart == live && v.key == 46 {
+			v.choke()
+		}
+	}
+}
+
+// mixedKit reports whether one of the engine's drums plays in place of
+// one of the bank's.
+func (p *patch) mixedKit() bool {
+	if p.fontKit == nil {
+		return false
+	}
+	for _, d := range p.fontKit {
+		if d.plays() != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// How a recorded drum's settings change its sound.
+const (
+	// tonePivot and darkPivot are the pitches, in Hz, over which Tone
+	// turns a recording up, as far as toneUp decibels, and down, as far as
+	// toneDown.
+	tonePivot, toneUp   = 2500, 12
+	darkPivot, toneDown = 1000, 30
+	// strikeFall is how long, in seconds, the strike that Click turns
+	// takes to fall to 1/e.
+	strikeFall = 0.008
+	// ringMost is the most Decay turns the end of a ring up, in decibels,
+	// and ringFade how long, in seconds, the end of the sample then fades.
+	ringMost = 30
+	ringFade = 0.02
+	// tuneMost is the most semitones Tune moves a recording.
+	tuneMost = 48
+)
+
+// sfShape is how a recorded drum's settings change a voice's sound.
+type sfShape struct {
+	on bool
+	// fall is how much faster than its own the sound falls, in nepers a
+	// frame of its sample, under 0 for slower, from frame peak on, and
+	// onset the frame it is struck at.
+	fall        float64
+	peak, onset float64
+	// own is how the sample falls by itself, of frames frames.
+	own    soundfont.Fall
+	frames int
+	// body and strike are the levels of its body and of its strike.
+	body, strike float64
+	// shelf is the level of what lies over the Tone's pivot, lowA the
+	// coefficient of the filter that parts it, and low that filter's
+	// state.
+	shelf, lowA, low float32
+}
+
+// shape has the voice play recorded drum d's settings.
+func (v *sfVoice) shape(d *drum) {
+	v.fine += clamp64(d.Tune, -tuneMost, tuneMost)
+	v.gainBy *= float64(d.gain)
+	v.sh = sfShape{on: true, body: 1, strike: 1, shelf: 1}
+	s := &v.sh
+	if d.Click != 0 {
+		s.strike = float64(clickMul(d.Click))
+	}
+	if d.mute&partBody != 0 {
+		s.body = 0
+	}
+	if d.mute&partClick != 0 {
+		s.strike = 0
+	}
+	k := d.Decay
+	if k <= 0 {
+		k = 1
+	}
+	if k != 1 || s.strike != s.body {
+		s.own, s.frames = v.r.Sample.Fall(), len(v.frames)
+		s.peak, s.onset = float64(s.own.Peak), float64(s.own.Onset)
+	}
+	if k != 1 {
+		vol := &v.reg.Vol
+		vol.Hold *= k
+		vol.Decay *= k
+		vol.Release *= k
+		if v.loopB == 0 {
+			s.fall = s.own.Rate * (1/k - 1)
+		}
+	}
+	if t := clamp64(d.Tone, -1, 1); t != 0 {
+		pivot, db := float64(tonePivot), t*toneUp
+		if t < 0 {
+			pivot, db = darkPivot, t*toneDown
+		}
+		s.shelf = float32(math.Pow(10, db/20))
+		s.lowA = float32(1 - math.Exp(-2*math.Pi*pivot/rate))
+	}
+}
+
+// gain is the level the shape gives the sound at frame pos of a sample
+// that ends at end, which plays step frames a frame.
+func (s *sfShape) gain(pos, end, step float64) float64 {
+	g := s.body
+	if s.strike != s.body {
+		w := 1.0
+		if pos > s.onset {
+			w = math.Exp(-(pos - s.onset) / (strikeFall * rate * step))
+		}
+		g += (s.strike - s.body) * w
+	}
+	if s.fall == 0 {
+		return g
+	}
+	if pos > s.peak {
+		by := min(math.Exp(-s.fall*(pos-s.peak)), math.Pow(10, ringMost/20.0))
+		if s.fall < 0 {
+			// The ring stands no higher than the sample's peak.
+			by = min(by, 1/max(s.own.LevelAt(pos, s.frames), 1e-6))
+		}
+		g *= by
+	}
+	if s.fall < 0 {
+		g *= min(max((end-pos)/(ringFade*rate*step), 0), 1)
+	}
+	return g
+}
+
+// tone returns x with the shape's Tone.
+func (s *sfShape) tone(x float32) float32 {
+	if s.shelf == 1 {
+		return x
+	}
+	s.low += (x - s.low) * s.lowA
+	return s.low + (x-s.low)*s.shelf
+}
+
+// KitShape returns the shape of the drum that p, a SoundFont bank's kit,
+// plays on note key, struck at velocity vel, from 0 to 1, and held: the
+// bank's recording as p's Kit changes it, the drum that plays in its
+// place, or General MIDI's where the bank is missing. A key that plays
+// nothing has an empty shape. It costs as much as [ShapeOf].
+func KitShape(p *Patch, key int, vel float64) (DrumShape, error) {
+	if !p.RecordedKit() {
+		return DrumShape{}, errors.New("synth: the patch plays no bank's kit")
+	}
+	if key < 0 || key > 127 {
+		return DrumShape{}, fmt.Errorf("synth: there is no note %d", key)
+	}
+	f := SoundFontNamed(p.SoundFont)
+	if f == nil {
+		n := strconv.Itoa(key)
+		d, ok := p.standIn().Kit[n]
+		if !ok {
+			return DrumShape{}, nil
+		}
+		return ShapeOf(d, n, vel)
+	}
+	kit, err := p.fontKit("shape")
+	if err != nil {
+		return DrumShape{}, err
+	}
+	d := drum{kind: recorded, gain: 1}
+	if kit != nil && kit[key] != nil {
+		d = *kit[key]
+	}
+	if d.plays() != nil {
+		dr := d.Drum
+		dr.Gain = float64(d.gain)
+		return ShapeOf(dr, d.name, vel)
+	}
+	v127 := vel127(min(max(vel, 0.01), 1))
+	follow := func(mute partMask) []float32 {
+		dr := d
+		dr.mute = mute
+		return fontPeaks(f.Regions(p.Bank, p.Program, key, v127), &dr, key, v127)
+	}
+	sh := DrumShape{Reads: RecordedReads, Body: follow(partClick), Click: follow(partBody)}
+	sh.Noise = make([]float32, len(sh.Body))
+	return sh, nil
+}
+
+// fontPeaks returns the peak of each millisecond of recorded drum d,
+// played on regions, for as long as it sounds, up to shapeMax seconds.
+func fontPeaks(regions []soundfont.Region, d *drum, key, v127 int) []float32 {
+	vv := newSFVoices(max(len(regions), 1))
+	for i := range regions {
+		v := vv.play(&regions[i], key, v127, 0)
+		v.shape(d)
+		v.panL, v.panR = panGains(min(max(float32(regions[i].Pan+d.Pan), -1), 1))
+	}
+	const ms = rate / 1000
+	l, r := make([]float32, ms), make([]float32, ms)
+	var out []float32
+	for len(out) < shapeMax*1000 {
+		clear(l)
+		clear(r)
+		if !vv.render(l, r, 0) {
+			break
+		}
+		var p float32
+		for i := range l {
+			p = max(p, abs32(l[i]), abs32(r[i]))
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// vel127 is vel, from 0 to 1, as a bank takes it, from 1 to 127.
+func vel127(vel float64) int { return min(max(int(vel*127+0.5), 1), 127) }

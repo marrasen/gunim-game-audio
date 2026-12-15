@@ -96,6 +96,8 @@ type Sample struct {
 	done   atomic.Bool
 	frames []int16
 	f      *Font
+	// fall is how its sound dies away, once [Sample.Fall] is asked.
+	fall fall
 }
 
 // Frames returns the sample's frames, 16 bits each, decoding them first
@@ -607,8 +609,9 @@ func (f *Font) region(key, vel int, ig, iz, pg, pz *zone) Region {
 }
 
 // Preload decodes the samples of the preset of bank and program, as
-// Preset finds it, and reads those of a bank kept in its file into
-// memory, so a player's first notes of it need not wait.
+// Preset finds it, reads those of a bank kept in its file into memory,
+// and works out how each dies away, so a player's first notes of it need
+// not wait.
 func (f *Font) Preload(bank, program int) {
 	p := f.Preset(bank, program)
 	if p == nil {
@@ -620,7 +623,9 @@ func (f *Font) Preload(bank, program int) {
 		}
 		for _, iz := range f.instruments[pz.link].zones {
 			if iz.link < len(f.samples) {
-				touch(f.samples[iz.link].Frames())
+				s := f.samples[iz.link]
+				touch(s.Frames())
+				s.Fall()
 			}
 		}
 	}
