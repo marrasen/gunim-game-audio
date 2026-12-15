@@ -236,3 +236,18 @@ func TestABanksNoteSoundsThroughItsSilentStart(t *testing.T) {
 	}
 	t.Fatal("the bank's note let go still sounds a second on")
 }
+
+func TestABankThatArrivesPlaysInAKitOfAnother(t *testing.T) {
+	p, _ := newSynth(t)
+	st := State{Patch: &synth.Patch{Kind: "drums", Kit: map[string]synth.Drum{
+		"38": {From: synth.DrumSource{SoundFont: "test-late", Bank: synth.DrumBank, Note: 38}},
+	}}}
+	if err := p.SetState(st.Encode()); err != nil {
+		t.Fatal(err)
+	}
+	was := p.proc.next.Load()
+	useTestFont(t, Font{Name: "test-late"})
+	if p.proc.next.Load() == was {
+		t.Error("the synth plays on without the bank")
+	}
+}

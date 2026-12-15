@@ -93,7 +93,7 @@ func oldDrums(p *synth.Patch) bool {
 		return false
 	}
 	for _, d := range p.Kit {
-		if d.Type != "" {
+		if d.Type != "" || d.From.Named() {
 			return false
 		}
 	}

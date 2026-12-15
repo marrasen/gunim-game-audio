@@ -24,6 +24,10 @@ type sfVoice struct {
 	// livePart says the note is of the Instrument's live part.
 	note     uint64
 	livePart bool
+	// struck is the note of a kit it plays.
+	struck int
+	// elsewhere says its recording is from elsewhere than the kit's bank.
+	elsewhere bool
 	// key is the note, vel its velocity, 0 to 1, shift the semitones
 	// a channel's bend wheel and vibrato move it, and bend those a
 	// note's own bend does.

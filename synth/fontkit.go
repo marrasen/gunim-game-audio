@@ -53,6 +53,14 @@ func (p *Patch) fontKit(name string) (*[128]*drum, error) {
 		if !ok {
 			continue
 		}
+		if d.Recorded() {
+			if out == nil {
+				out = new([128]*drum)
+			}
+			dr := sourced(n, d)
+			out[key] = &dr
+			continue
+		}
 		dr := &drum{Drum: d, name: n, kind: recorded, gain: 1, key: key, prog: -1}
 		if d.Type != "" {
 			if dr.kind, ok = drumTypes[d.Type]; !ok {
@@ -80,6 +88,10 @@ func (p *Patch) standIn() *Patch {
 		if _, ok := noteOf(n); !ok {
 			continue
 		}
+		if d.Recorded() {
+			gm.Kit[n] = d
+			continue
+		}
 		to, ok := gm.Kit[n]
 		switch {
 		case d.Type != "":
@@ -87,16 +99,7 @@ func (p *Patch) standIn() *Patch {
 		case !ok:
 			continue
 		}
-		to.Tune += d.Tune
-		to.Decay = cmp.Or(to.Decay, 1) * cmp.Or(d.Decay, 1)
-		to.Tone = clamp64(to.Tone+d.Tone, 0, 1)
-		to.Gain = cmp.Or(to.Gain, 1) * cmp.Or(d.Gain, 1)
-		to.Pan = clamp64(to.Pan+d.Pan, -1, 1)
-		to.Click = clamp64(to.Click+d.Click, -1, 1)
-		to.Sweep, to.SweepTime = cmp.Or(d.Sweep, to.Sweep), cmp.Or(d.SweepTime, to.SweepTime)
-		to.Noise, to.Spread = cmp.Or(d.Noise, to.Noise), cmp.Or(d.Spread, to.Spread)
-		to.Filter, to.Drive, to.Velocity = cmp.Or(d.Filter, to.Filter), cmp.Or(d.Drive, to.Drive), cmp.Or(d.Velocity, to.Velocity)
-		gm.Kit[n] = to
+		gm.Kit[n] = d.over(to)
 	}
 	return gm
 }
@@ -109,6 +112,15 @@ func (p *patch) fontDrum(key int) *drum {
 	return p.fontKit[key]
 }
 
+// gainOf is the level recorded drum d plays at before its own Gain: the
+// patch's, which sets its bank's, and 1 for a recording from elsewhere.
+func (p *patch) gainOf(d *drum) float32 {
+	if d != nil && d.src != nil {
+		return 1
+	}
+	return p.gain
+}
+
 // plays returns drum d where one of the engine's plays in place of the
 // bank's, or nil.
 func (d *drum) plays() *drum {
@@ -118,11 +130,16 @@ func (d *drum) plays() *drum {
 	return d
 }
 
+// elsewhere reports whether d plays a recording from elsewhere than its
+// kit's bank.
+func (d *drum) elsewhere() bool { return d != nil && d.src != nil }
+
 // chokeOpen chokes the open hat of a bank's kit that sounds in one part,
 // as the closed hat or the pedal, the drum on note key, is struck: one of
 // the engine's in hs, or, where the drum struck is the engine's, the
-// bank's in sf. The bank's own hats choke each other by their class.
-func chokeOpen(hs *hits, sf *sfVoices, key int, engine, live bool) {
+// bank's in sf, as where either hat's recording is from elsewhere. The
+// bank's own hats choke each other by their class.
+func chokeOpen(hs *hits, sf *sfVoices, key int, d *drum, live bool) {
 	if key != 42 && key != 44 {
 		return
 	}
@@ -133,11 +150,9 @@ func chokeOpen(hs *hits, sf *sfVoices, key int, engine, live bool) {
 			}
 		}
 	}
-	if !engine {
-		return
-	}
+	other := d.plays() != nil || d.elsewhere()
 	for i := range sf.vs {
-		if v := &sf.vs[i]; v.on && v.livePart == live && v.key == 46 {
+		if v := &sf.vs[i]; v.on && v.livePart == live && v.struck == 46 && (other || v.elsewhere) {
 			v.choke()
 		}
 	}
@@ -333,6 +348,12 @@ func KitShape(p *Patch, key int, vel float64) (DrumShape, error) {
 	if kit != nil && kit[key] != nil {
 		d = *kit[key]
 	}
+	return shapeOn(&patch{src: p, font: f}, d, key, vel)
+}
+
+// shapeOn returns the shape of drum d, as [KitShape] does, played on note
+// key of patch p.
+func shapeOn(p *patch, d drum, key int, vel float64) (DrumShape, error) {
 	if d.plays() != nil {
 		dr := d.Drum
 		dr.Gain = float64(d.gain)
@@ -342,7 +363,8 @@ func KitShape(p *Patch, key int, vel float64) (DrumShape, error) {
 	follow := func(mute partMask) []float32 {
 		dr := d
 		dr.mute = mute
-		return fontPeaks(f.Regions(p.Bank, p.Program, key, v127), &dr, key, v127)
+		regions, at := p.regionsOf(nil, &dr, key, v127)
+		return fontPeaks(regions, &dr, at, v127)
 	}
 	sh := DrumShape{Reads: RecordedReads, Relative: true, Body: follow(partClick), Click: follow(partBody)}
 	sh.Noise = make([]float32, len(sh.Body))
