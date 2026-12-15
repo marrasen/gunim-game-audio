@@ -330,6 +330,9 @@ type Drum struct {
 	// -1 plays every hit as the hardest, and 1 makes a soft hit twice as
 	// many decibels softer.
 	Velocity float64 `json:",omitempty"`
+	// From is a recording from elsewhere that plays the drum, in any kit,
+	// where Type is "".
+	From DrumSource `json:",omitzero"`
 	// Key is the note a SoundFont kit plays it on, where its patch names
 	// a bank: 0 takes General MIDI's for its name, as 36 for bd, or, for
 	// a drum named by a number, as GMKit's are, that note.
@@ -583,6 +586,8 @@ type drum struct {
 	// the timpani; and fine the semitones a kit's Tune moves it.
 	key, prog int
 	fine      float64
+	// src is the recording its From names, nil for none.
+	src *source
 }
 
 // fontKeys are the notes General MIDI's kit plays the drums on, by
@@ -860,6 +865,10 @@ func (p *Patch) compile(name string) (*patch, error) {
 			c.kit[n] = d
 		}
 		for n, d := range p.Kit {
+			if d.Recorded() {
+				c.kit[n] = sourced(n, d)
+				continue
+			}
 			t := d.Type
 			if t == "" {
 				t = drumNames[n]

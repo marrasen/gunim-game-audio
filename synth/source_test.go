@@ -1,0 +1,65 @@
+package synth
+
+import (
+	"math"
+	"testing"
+)
+
+// tone is a sound of a tone of hz that falls over a tenth of a second.
+func tone(hz, secs float64) []float32 {
+	x := make([]float32, int(secs*44100))
+	for i := range x {
+		at := float64(i) / 44100
+		x[i] = float32(0.8 * math.Sin(2*math.Pi*hz*at) * math.Exp(-at/0.1))
+	}
+	return x
+}
+
+func TestADrumPlaysASampleInAnyKit(t *testing.T) {
+	drumFont(t, t.Name())
+	RegisterSample("own", NewSample(44100, tone(1000, 0.5)))
+	t.Cleanup(func() { RegisterSample("own", nil) })
+	d := Drum{From: DrumSource{Sample: "own"}}
+	for _, c := range []struct {
+		name string
+		play func(*testing.T, Drum, float64) []float32
+	}{{"made", madeKit}, {"recorded", bankKit}} {
+		own := c.play(t, d, 1)
+		if n := crossings(own[:rate/10]); n < 190 || n > 210 {
+			t.Errorf("%s: a tone of 1000 Hz crosses zero %d times in 100 ms, want 200", c.name, n)
+		}
+		if top := highest(own); top < 0.7 || top > 0.85 {
+			t.Errorf("%s: a sample that peaks at 0.8 plays at %.2f", c.name, top)
+		}
+		d := d
+		d.Decay = 0.25
+		if short := c.play(t, d, 1); rms(short[rate/10:rate/5]) > 0.2*rms(own[rate/10:rate/5]) {
+			t.Errorf("%s: a quarter of its Decay leaves the sample ringing", c.name)
+		}
+		d.From.Sample = "gone"
+		if gone := c.play(t, d, 1); highest(gone) != 0 {
+			t.Errorf("%s: a sample that isn't there sounds", c.name)
+		}
+	}
+}
+
+func TestADrumPlaysAnotherKitsRecording(t *testing.T) {
+	drumFont(t, t.Name())
+	d := Drum{From: DrumSource{SoundFont: t.Name(), Bank: DrumBank, Note: 38}}
+	own, made := bankKit(t, Drum{}, 1), madeKit(t, d, 1)
+	if a, b := rms(own[:rate/10]), rms(made[:rate/10]); math.Abs(a-b) > 0.05*a {
+		t.Errorf("the bank's snare plays at %.3f in its kit and at %.3f in another", a, b)
+	}
+	sh, err := SourceShape(d, 1)
+	if err != nil || !sh.Relative || len(sh.Body) < 100 {
+		t.Errorf("its shape lasts %d ms, relative %t: %v", len(sh.Body), sh.Relative, err)
+	}
+	// Without the bank, General MIDI's snare plays.
+	d.From.SoundFont = "gone"
+	if highest(madeKit(t, d, 1)) == 0 {
+		t.Error("with its bank missing, the drum is silent")
+	}
+	if err := CheckPatch(&Patch{Kind: "drums", Kit: map[string]Drum{"38": d, "36": {From: DrumSource{Sample: "gone"}}}}); err != nil {
+		t.Error(err)
+	}
+}

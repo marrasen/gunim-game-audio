@@ -172,9 +172,7 @@ func NewInstrument(p *Patch) (*Instrument, error) {
 	if c.kind == kindFont {
 		// A note may play a region for each side, and a layer or two:
 		// room for them all, and for the notes ringing out.
-		in.sf = newSFVoices(2 * max(c.poly, 16))
-		in.sf.live = true
-		in.regions = make([]soundfont.Region, 0, 16)
+		in.readyFont()
 		if c.mixedKit() {
 			in.hs = newHits(16)
 			in.hs.seedAll()
@@ -188,6 +186,9 @@ func NewInstrument(p *Patch) (*Instrument, error) {
 		// hit's count from 1: a drum's first hit sounds as its first in
 		// a song does.
 		in.hs.seedAll()
+		if c.recordings() {
+			in.readyFont()
+		}
 		for key := range in.kit {
 			if name := kitDrum(in.src.Kit, key); name != "" {
 				d := c.kit[name]
@@ -213,6 +214,14 @@ func NewInstrument(p *Patch) (*Instrument, error) {
 		}
 	}
 	return in, nil
+}
+
+// readyFont makes the voices that play a bank's regions, and room for a
+// note's.
+func (in *Instrument) readyFont() {
+	in.sf = newSFVoices(2 * max(in.p.poly, 16))
+	in.sf.live = true
+	in.regions = make([]soundfont.Region, 0, 16)
 }
 
 // gmDrumNames are the drums General MIDI's notes play, by the names a
@@ -337,8 +346,18 @@ func (in *Instrument) noteOn(id int32, pitch, vel float64, group int32, turn int
 		// A drum rings out by itself; the note is kept, voiceless, for
 		// Pass to hand on.
 		if key := int(math.Round(pitch)); key >= 0 && key <= 127 && in.kit[key] != nil {
+			d := in.kit[key]
+			if in.sf != nil {
+				chokeOpen(in.hs, in.sf, key, d.plays() != nil, live)
+			}
+			if d.kind == recorded {
+				in.notes++
+				age = in.notes
+				in.playRecording(d, key, age, pitch, vel, live)
+				break
+			}
 			in.hs.seed, in.hs.live = seed, live
-			h := in.hs.play(*in.kit[key], float32(vel), 0, float32(pitch), rate/2, 0)
+			h := in.hs.play(*d, float32(vel), 0, float32(pitch), rate/2, 0)
 			h.part, h.live = drumParts[key], live
 		}
 	default:
@@ -414,18 +433,25 @@ func (in *Instrument) playFont(note uint64, pitch, vel float64, seed uint64, liv
 		h.part, h.live = drumParts[key], live
 		return
 	}
+	in.playRecording(d, key, note, pitch, vel, live)
+}
+
+// playRecording plays the recording note key has, at pitch and velocity
+// vel, as note: recorded drum d's, as its settings change it, or where d
+// is nil the bank's own.
+func (in *Instrument) playRecording(d *drum, key int, note uint64, pitch, vel float64, live bool) {
 	if d != nil {
 		vel = d.velOf(vel)
 	}
-	v127 := vel127(vel)
-	src, k := in.orig, &in.k
-	in.regions = in.p.font.AppendRegions(in.regions[:0], src.Bank, src.Program, key, v127)
+	v127, k := vel127(vel), &in.k
+	var at int
+	in.regions, at = in.p.regionsOf(in.regions[:0], d, key, v127)
 	for i := range in.regions {
 		in.sf.part = live
-		v := in.sf.play(&in.regions[i], key, v127, 0)
-		v.note, v.livePart = note, live
+		v := in.sf.play(&in.regions[i], at, v127, 0)
+		v.note, v.livePart, v.struck = note, live, key
 		v.fine = pitch - float64(key)
-		v.gainBy = float64(in.p.gain)
+		v.gainBy = float64(in.p.gainOf(d))
 		reg := &v.reg
 		if k.Attack != 0 || k.Decay != 0 || k.Release != 0 {
 			reg.Vol.Attack *= math.Exp2(k.Attack)
@@ -775,7 +801,7 @@ func (in *Instrument) Tail() float64 {
 				if e := d.plays(); e != nil {
 					drums = max(drums, drumTail*max(e.Decay, 1))
 				} else if d != nil {
-					tail = max(tail, d.Decay)
+					tail = max(tail, d.ringTime()/fontTail)
 				}
 			}
 		}
@@ -786,6 +812,10 @@ func (in *Instrument) Tail() float64 {
 	}
 	tail := 0.0
 	for _, d := range in.p.kit {
+		if d.kind == recorded {
+			tail = max(tail, d.ringTime())
+			continue
+		}
 		tail = max(tail, drumTail*max(d.Decay, 1))
 	}
 	return tail

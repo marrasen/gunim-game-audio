@@ -673,7 +673,7 @@ func (t *track) retune(ct *ctrack) {
 			t.hs = newHits(p.poly)
 		}
 		switch {
-		case p.font == nil:
+		case p.font == nil && !p.recordings():
 			t.sf = nil
 		case t.sf == nil || len(t.sf.vs) < p.poly:
 			// A kit on a bank plays its drums there, and the engine's
@@ -730,16 +730,22 @@ func (t *track) playFont(pt *patch, n note) {
 		t.hs.play(*e, n.vel, n.pan, n.pitch, max(n.gate, 1), 0)
 		return
 	}
+	t.playRecording(pt, d, key, n)
+}
+
+// playRecording plays the recording note key has in patch pt, for n: drum
+// d's, as its settings change it, or where d is nil the bank's own.
+func (t *track) playRecording(pt *patch, d *drum, key int, n note) {
 	vel := vel127(float64(n.vel))
 	if d != nil {
 		vel = vel127(d.velOf(float64(n.vel)))
 	}
-	src := pt.src
-	regions := pt.font.Regions(src.Bank, src.Program, key, vel)
+	regions, at := pt.regionsOf(nil, d, key, vel)
 	for i := range regions {
-		v := t.sf.play(&regions[i], key, vel, max(n.gate, 1))
+		v := t.sf.play(&regions[i], at, vel, max(n.gate, 1))
+		v.struck = key
 		v.fine = float64(n.pitch) - float64(key)
-		v.gainBy = float64(pt.gain)
+		v.gainBy = float64(pt.gainOf(d))
 		pan := float32(regions[i].Pan) + n.pan
 		if d != nil {
 			v.shape(d)
@@ -755,6 +761,12 @@ func (t *track) playFont(pt *patch, n note) {
 // engine's drums take them: on pt's bank where it has the drum, or else
 // on the engine's.
 func (t *track) playDrum(pt *patch, d drum, vel, pan, pitch float32, dur int64, tune float32) {
+	if d.kind == recorded {
+		if t.sf != nil {
+			t.playRecording(pt, &d, 0, note{pitch: tune, vel: vel, pan: pan, gate: fontDrumGate})
+		}
+		return
+	}
 	if t.sf != nil && pt.font != nil && t.playFontDrum(pt, d, vel, pan, pitch, tune) {
 		return
 	}

@@ -184,6 +184,9 @@ func partialsOf(dr *drum) []float32 {
 // DrumReads returns which deep settings drum d, named name in its kit,
 // reads: none for a drum whose type is unknown.
 func DrumReads(d Drum, name string) DrumFields {
+	if d.Recorded() {
+		return RecordedReads
+	}
 	t := d.Type
 	if t == "" {
 		t = drumNames[name]
