@@ -167,7 +167,7 @@ func (v *sfVoice) render(l, r []float32) {
 		if v.t > reg.ModDelay && (reg.ModLFOToPitch != 0 || reg.ModLFOToFilter != 0 || reg.ModLFOToVolume != 0) {
 			mlfo = math.Sin(2 * math.Pi * reg.ModHz * (v.t - reg.ModDelay))
 		}
-		step := v.sfStep(v.shift + v.fine + vib + (mod*reg.ModToPitch+mlfo*reg.ModLFOToPitch)/100)
+		step := v.sfStep(v.shift + v.fine + v.sh.diveAt(v.t) + vib + (mod*reg.ModToPitch+mlfo*reg.ModLFOToPitch)/100)
 		level := envAt(reg.Vol, v.t, v.released, v.relFrom, true)
 		v.level = level
 		// The velocity's level is the region's, as its modulators make it.
@@ -175,9 +175,16 @@ func (v *sfVoice) render(l, r []float32) {
 		if reg.ModLFOToVolume != 0 {
 			gain *= math.Pow(10, mlfo*reg.ModLFOToVolume/20)
 		}
+		by0, by1 := float32(1), float32(1)
 		if v.sh.on {
 			by := v.sh.gain(v.pos, float64(v.end), step)
-			gain *= by
+			if v.sh.fx.on() {
+				// The level goes into the distortion.
+				by0, by1 = v.sh.by, float32(by)
+				v.sh.by = by1
+			} else {
+				gain *= by
+			}
 			if v.sh.fall > 0 && by < 1e-5 && v.pos > v.sh.peak {
 				v.on = false
 			}
@@ -219,6 +226,9 @@ func (v *sfVoice) render(l, r []float32) {
 			}
 			if v.sh.on {
 				s = v.sh.tone(s)
+				if v.sh.fx.on() {
+					s = v.sh.fx.step(s * (by0 + (by1-by0)*float32(i+1)/float32(m)))
+				}
 			}
 			g := g0 + (g1-g0)*float32(i+1)/float32(m)
 			l[at+i] += s * g * v.panL

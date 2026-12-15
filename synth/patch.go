@@ -320,6 +320,16 @@ type Drum struct {
 	// down to -1, round the middle of them: at 1 each stands twice as far
 	// from the middle in pitch, at -1 half as far.
 	Spread float64 `json:",omitempty"`
+	// Filter and Drive are the drum's own filter and distortion, whatever
+	// the drum. Filter closes from the top as it falls from 0 to -1, so
+	// only the lows are left, and from the bottom as it rises to 1, so
+	// only the highs are. Drive runs from 0, for none, to 1.
+	Filter float64 `json:",omitempty"`
+	Drive  float64 `json:",omitempty"`
+	// Velocity is how much softer a soft hit plays: 0 as the drum has it,
+	// -1 plays every hit as the hardest, and 1 makes a soft hit twice as
+	// many decibels softer.
+	Velocity float64 `json:",omitempty"`
 	// Key is the note a SoundFont kit plays it on, where its patch names
 	// a bank: 0 takes General MIDI's for its name, as 36 for bd, or, for
 	// a drum named by a number, as GMKit's are, that note.

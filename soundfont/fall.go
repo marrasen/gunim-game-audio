@@ -10,6 +10,8 @@ type Fall struct {
 	// Onset is the frame it is struck at, the first a quarter as high as
 	// its highest, and Peak its highest.
 	Onset, Peak int
+	// Height is how high its peak stands, 1 for full scale.
+	Height float32
 	// Rate is how fast it falls from its peak, in nepers a frame: its
 	// level is multiplied by e to the -Rate each frame, on the whole.
 	Rate float64
@@ -35,6 +37,7 @@ type fall struct {
 	done        atomic.Bool
 	onset, peak atomic.Int64
 	rate        atomic.Uint64
+	height      atomic.Uint32
 	levels      [FallSteps + 1]atomic.Uint32
 }
 
@@ -48,7 +51,8 @@ const fallDB = 30
 // decoding has none yet.
 func (s *Sample) Fall() Fall {
 	if f := &s.fall; f.done.Load() {
-		fl := Fall{Onset: int(f.onset.Load()), Peak: int(f.peak.Load()), Rate: math.Float64frombits(f.rate.Load())}
+		fl := Fall{Onset: int(f.onset.Load()), Peak: int(f.peak.Load()), Rate: math.Float64frombits(f.rate.Load()),
+			Height: math.Float32frombits(f.height.Load())}
 		for i := range fl.Levels {
 			fl.Levels[i] = math.Float32frombits(f.levels[i].Load())
 		}
@@ -61,6 +65,7 @@ func (s *Sample) Fall() Fall {
 	s.fall.onset.Store(int64(fl.Onset))
 	s.fall.peak.Store(int64(fl.Peak))
 	s.fall.rate.Store(math.Float64bits(fl.Rate))
+	s.fall.height.Store(math.Float32bits(fl.Height))
 	for i, l := range fl.Levels {
 		s.fall.levels[i].Store(math.Float32bits(l))
 	}
@@ -82,6 +87,7 @@ func fallOf(frames []int16) Fall {
 	if highest == 0 {
 		return fl
 	}
+	fl.Height = float32(highest) / 32768
 	for i, x := range frames {
 		if v := int64(x); 4*max(v, -v) >= highest {
 			fl.Onset = i

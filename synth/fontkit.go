@@ -13,15 +13,20 @@ import (
 
 // A bank's kit plays the bank's recorded drums. Its patch's Kit changes
 // them, each by an entry named by the drum's note, as "38": Tune, Decay,
-// Tone, Gain, Pan and Click change the recording, and Type plays one of
-// the engine's drums in its place. Entries under other names play
+// Tone, Gain, Pan, Sweep, SweepTime, Click, Filter, Drive and Velocity
+// change the recording, and Type plays one of the engine's drums in its
+// place. Entries under other names play
 // nothing, and a drum with no entry plays as the bank has it.
 
 // recorded is the kind of a drum a bank's recording plays.
 const recorded = -1
 
 // RecordedReads are the deep settings a bank's recorded drum reads.
-const RecordedReads = FieldClick
+const RecordedReads = FieldSweep | FieldSweepTime | FieldClick
+
+// RecordedHz is the pitch a [DrumShape] gives a recording at its own
+// pitch, which has no one pitch in Hz.
+const RecordedHz = 200
 
 // RecordedKit reports whether p plays the drum kit of a SoundFont bank,
 // on the bank's recordings where the bank is registered.
@@ -90,6 +95,7 @@ func (p *Patch) standIn() *Patch {
 		to.Click = clamp64(to.Click+d.Click, -1, 1)
 		to.Sweep, to.SweepTime = cmp.Or(d.Sweep, to.Sweep), cmp.Or(d.SweepTime, to.SweepTime)
 		to.Noise, to.Spread = cmp.Or(d.Noise, to.Noise), cmp.Or(d.Spread, to.Spread)
+		to.Filter, to.Drive, to.Velocity = cmp.Or(d.Filter, to.Filter), cmp.Or(d.Drive, to.Drive), cmp.Or(d.Velocity, to.Velocity)
 		gm.Kit[n] = to
 	}
 	return gm
@@ -165,6 +171,9 @@ const (
 	// and ringFade how long, in seconds, the end of the sample then fades.
 	ringMost = 30
 	ringFade = 0.02
+	// diveFall is how long, in seconds, the dive of Sweep takes to fall to
+	// 1/e, at a SweepTime of 1.
+	diveFall = 0.04
 	// tuneMost is the most semitones Tune moves a recording.
 	tuneMost = 48
 )
@@ -186,14 +195,39 @@ type sfShape struct {
 	// coefficient of the filter that parts it, and low that filter's
 	// state.
 	shelf, lowA, low float32
+	// dive is how many semitones over its own pitch the sound starts, and
+	// diveBy how long that takes to fall to 1/e, in seconds.
+	dive, diveBy float64
+	// fade says it fades as its sample ends.
+	fade bool
+	// fx is its distortion and filter, and by the level that goes into
+	// them, as gain had it last.
+	fx drumFX
+	by float32
+}
+
+// diveAt is how many semitones over its own pitch the sound is t seconds
+// after it starts.
+func (s *sfShape) diveAt(t float64) float64 {
+	if s.dive == 0 {
+		return 0
+	}
+	return s.dive * math.Exp(-t/s.diveBy)
+}
+
+// diveOf returns how many semitones over its own pitch recorded drum d
+// starts, and how long that takes to fall to 1/e, in seconds.
+func (d *Drum) diveOf() (semis, by float64) {
+	return 12 * clamp64(d.Sweep, -2, 2), diveFall * float64(sweepTime(d))
 }
 
 // shape has the voice play recorded drum d's settings.
 func (v *sfVoice) shape(d *drum) {
 	v.fine += clamp64(d.Tune, -tuneMost, tuneMost)
 	v.gainBy *= float64(d.gain)
-	v.sh = sfShape{on: true, body: 1, strike: 1, shelf: 1}
+	v.sh = sfShape{on: true, body: 1, strike: 1, shelf: 1, fx: fxOf(&d.Drum), by: 1}
 	s := &v.sh
+	s.dive, s.diveBy = d.diveOf()
 	if d.Click != 0 {
 		s.strike = float64(clickMul(d.Click))
 	}
@@ -207,7 +241,7 @@ func (v *sfVoice) shape(d *drum) {
 	if k <= 0 {
 		k = 1
 	}
-	if k != 1 || s.strike != s.body {
+	if k != 1 || s.strike != s.body || s.fx.pre > 0 {
 		s.own, s.frames = v.r.Sample.Fall(), len(v.frames)
 		s.peak, s.onset = float64(s.own.Peak), float64(s.own.Onset)
 	}
@@ -220,6 +254,12 @@ func (v *sfVoice) shape(d *drum) {
 			s.fall = s.own.Rate * (1/k - 1)
 		}
 	}
+	if h := s.own.Height; s.fx.pre > 0 && h > 0 {
+		// A quiet recording distorts as much as a loud one.
+		s.fx.pre *= driveRef / h
+		s.fx.post *= h / driveRef
+	}
+	s.fade = v.loopB == 0 && (s.fall < 0 || s.fx.pre > 0)
 	if t := clamp64(d.Tone, -1, 1); t != 0 {
 		pivot, db := float64(tonePivot), t*toneUp
 		if t < 0 {
@@ -241,10 +281,7 @@ func (s *sfShape) gain(pos, end, step float64) float64 {
 		}
 		g += (s.strike - s.body) * w
 	}
-	if s.fall == 0 {
-		return g
-	}
-	if pos > s.peak {
+	if s.fall != 0 && pos > s.peak {
 		by := min(math.Exp(-s.fall*(pos-s.peak)), math.Pow(10, ringMost/20.0))
 		if s.fall < 0 {
 			// The ring stands no higher than the sample's peak.
@@ -252,7 +289,7 @@ func (s *sfShape) gain(pos, end, step float64) float64 {
 		}
 		g *= by
 	}
-	if s.fall < 0 {
+	if s.fade {
 		g *= min(max((end-pos)/(ringFade*rate*step), 0), 1)
 	}
 	return g
@@ -301,7 +338,7 @@ func KitShape(p *Patch, key int, vel float64) (DrumShape, error) {
 		dr.Gain = float64(d.gain)
 		return ShapeOf(dr, d.name, vel)
 	}
-	v127 := vel127(min(max(vel, 0.01), 1))
+	v127 := vel127(d.velOf(min(max(vel, 0.01), 1)))
 	follow := func(mute partMask) []float32 {
 		dr := d
 		dr.mute = mute
@@ -309,6 +346,12 @@ func KitShape(p *Patch, key int, vel float64) (DrumShape, error) {
 	}
 	sh := DrumShape{Reads: RecordedReads, Body: follow(partClick), Click: follow(partBody)}
 	sh.Noise = make([]float32, len(sh.Body))
+	sh.Pitch = make([]float32, len(sh.Body))
+	var s sfShape
+	s.dive, s.diveBy = d.diveOf()
+	for i := range sh.Pitch {
+		sh.Pitch[i] = float32(RecordedHz * math.Exp2((clamp64(d.Tune, -tuneMost, tuneMost)+s.diveAt(float64(i)/1000))/12))
+	}
 	return sh, nil
 }
 
