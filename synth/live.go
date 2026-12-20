@@ -414,6 +414,9 @@ func (in *Instrument) playFont(note uint64, pitch, vel float64, seed uint64, liv
 		h.part, h.live = drumParts[key], live
 		return
 	}
+	if d != nil {
+		vel = d.velOf(vel)
+	}
 	v127 := vel127(vel)
 	src, k := in.orig, &in.k
 	in.regions = in.p.font.AppendRegions(in.regions[:0], src.Bank, src.Program, key, v127)

@@ -17,6 +17,9 @@ type DrumShape struct {
 	// Pitch is the pitch it sounds at each millisecond, in Hz, or nil
 	// for a drum with no one pitch, as a snare's noise or a cymbal.
 	Pitch []float32
+	// Relative says Pitch counts from the sound's own pitch, which
+	// stands at [RecordedHz], as a recording has no one pitch in Hz.
+	Relative bool
 	// Partials are a metal drum's partials, in Hz, low to high, as Tune
 	// and Spread set them, or nil for a drum that has none.
 	Partials []float32

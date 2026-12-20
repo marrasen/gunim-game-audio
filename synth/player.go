@@ -731,6 +731,9 @@ func (t *track) playFont(pt *patch, n note) {
 		return
 	}
 	vel := vel127(float64(n.vel))
+	if d != nil {
+		vel = vel127(d.velOf(float64(n.vel)))
+	}
 	src := pt.src
 	regions := pt.font.Regions(src.Bank, src.Program, key, vel)
 	for i := range regions {
