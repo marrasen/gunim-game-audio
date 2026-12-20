@@ -357,7 +357,7 @@ func (in *Instrument) noteOn(id int32, pitch, vel float64, group int32, turn int
 				break
 			}
 			in.hs.seed, in.hs.live = seed, live
-			h := in.hs.play(*d, float32(vel), 0, float32(pitch), rate/2, 0)
+			h := in.hs.play(*d, float32(vel), 0, float32(pitch), rate/2, in.p.live.tune)
 			h.part, h.live = drumParts[key], live
 		}
 	default:
