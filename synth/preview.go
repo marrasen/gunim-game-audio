@@ -33,7 +33,7 @@ func PreviewPatch(p *Patch, pitch int, hold, secs float64) ([]float32, error) {
 
 // PreviewDrum renders the drum named drum of the drums patch p, mono,
 // secs long, as a tool draws it, on its bank where it names one that is
-// registered. A timpani plays D2.
+// registered, or the recording it names. A timpani plays D2.
 func PreviewDrum(p *Patch, drum string, secs float64) ([]float32, error) {
 	c, err := p.compile("preview")
 	if err != nil {
@@ -46,7 +46,7 @@ func PreviewDrum(p *Patch, drum string, secs float64) ([]float32, error) {
 	n := int(secs * rate)
 	out := make([]float32, n)
 	t := &track{hs: newHits(1)}
-	if c.font != nil {
+	if c.font != nil || c.recordings() {
 		t.sf = newSFVoices(4)
 	}
 	t.playDrum(c, d, 1, 0, 38, int64(0.5*rate), 0)

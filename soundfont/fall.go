@@ -114,3 +114,11 @@ func fallOf(frames []int16) Fall {
 	}
 	return fl
 }
+
+// NewSample returns a sample of frames, at rate frames a second, that
+// belongs to no bank. It keeps frames.
+func NewSample(rate int, frames []int16) *Sample {
+	s := &Sample{Rate: rate, End: len(frames), frames: frames}
+	s.done.Store(true)
+	return s
+}

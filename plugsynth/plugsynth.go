@@ -665,6 +665,11 @@ func newSound(pt *synth.Patch) (*voicing, error) {
 	if f := synth.SoundFontNamed(pt.SoundFont); f != nil && pt.Kind == "" {
 		go f.Preload(pt.Bank, pt.Program)
 	}
+	for _, d := range pt.Kit {
+		if f := synth.SoundFontNamed(d.From.SoundFont); f != nil && d.Recorded() {
+			go f.Preload(d.From.Bank, d.From.Program)
+		}
+	}
 	in, err := synth.NewInstrument(pt)
 	if err != nil {
 		return nil, err
