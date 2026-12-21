@@ -89,3 +89,30 @@ func TestASampledHatChokesAndPlaysIntoItsPart(t *testing.T) {
 		t.Errorf("its preview peaks at %.2f: %v", highest(x), err)
 	}
 }
+
+func TestTuneMovesEveryDrumOfAMadeKit(t *testing.T) {
+	RegisterSample("own", NewSample(44100, tone(1000, 0.5)))
+	t.Cleanup(func() { RegisterSample("own", nil) })
+	play := func(kit map[string]Drum, key, knob float64) []float32 {
+		in, err := NewInstrument(&Patch{Kind: "drums", Kit: kit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.SetKnobs(Knobs{Tune: knob})
+		in.NoteOn(1, key, 1, 0)
+		return hear(in, 0.1)
+	}
+	own := map[string]Drum{"38": {From: DrumSource{Sample: "own"}}}
+	if n := crossings(play(own, 38, 12)); n < 390 || n > 410 {
+		t.Errorf("a tone of 1000 Hz tuned up an octave crosses zero %d times in 100 ms, want 400", n)
+	}
+	tuned := play(map[string]Drum{"45": {Type: "tom", Tune: 5}}, 45, 0)
+	turned := play(map[string]Drum{"45": {Type: "tom"}}, 45, 5)
+	var off float64
+	for i := range tuned {
+		off += math.Abs(float64(tuned[i] - turned[i]))
+	}
+	if off /= float64(len(tuned)); off > 0.01*rms(tuned) {
+		t.Errorf("a tom tuned up 5 semitones by the knob is %.4f away from one tuned by its own Tune", off)
+	}
+}
