@@ -134,6 +134,15 @@ func (d *drum) plays() *drum {
 // kit's bank.
 func (d *drum) elsewhere() bool { return d != nil && d.src != nil }
 
+// note returns the note d is struck on: the number its kit names it by,
+// or General MIDI's note for its name, or else its key.
+func (d *drum) note() int {
+	if k, err := strconv.Atoi(d.name); err == nil {
+		return k
+	}
+	return cmp.Or(fontKeys[d.name], d.key)
+}
+
 // chokeOpen chokes the open hat of a bank's kit that sounds in one part,
 // as the closed hat or the pedal, the drum on note key, is struck: one of
 // the engine's in hs, or, where the drum struck is the engine's, the
@@ -145,7 +154,7 @@ func chokeOpen(hs *hits, sf *sfVoices, key int, d *drum, live bool) {
 	}
 	if hs != nil {
 		for i := range hs.hs {
-			if h := &hs.hs[i]; h.on && h.live == live && h.d.name == "46" {
+			if h := &hs.hs[i]; h.on && h.live == live && h.d.note() == 46 {
 				h.choke = 0.997
 			}
 		}

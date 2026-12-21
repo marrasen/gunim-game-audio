@@ -116,3 +116,39 @@ func TestTuneMovesEveryDrumOfAMadeKit(t *testing.T) {
 		t.Errorf("a tom tuned up 5 semitones by the knob is %.4f away from one tuned by its own Tune", off)
 	}
 }
+
+func TestASongsClosedHatChokesAnOpenHatOfAnotherSource(t *testing.T) {
+	ring, still := make([]float32, 44100), make([]float32, 4410)
+	for i := range ring {
+		ring[i] = float32(0.5 * math.Sin(2*math.Pi*1000*float64(i)/44100))
+	}
+	RegisterSample("ring", NewSample(44100, ring))
+	RegisterSample("still", NewSample(44100, still))
+	t.Cleanup(func() { RegisterSample("ring", nil); RegisterSample("still", nil) })
+	after := func(kit map[string]Drum, pattern string) float64 {
+		s := &Song{BPM: 120, Patches: map[string]*Patch{"kit": {Kind: "drums", Kit: kit}},
+			Tracks: []*Track{{Name: "kit", Tier: 1, Patch: "kit", Pattern: pattern}}}
+		p := NewPlayer(s, 1)
+		if err := p.Err(); err != nil {
+			t.Fatal(err)
+		}
+		p.SetTier(1)
+		buf := make([]float32, 2*rate*9/10)
+		if _, err := p.Read(buf); err != nil {
+			t.Fatal(err)
+		}
+		return rms(buf[2*rate*65/100:])
+	}
+	for _, c := range []struct {
+		name string
+		kit  map[string]Drum
+	}{
+		{"a recorded open hat", map[string]Drum{"oh": {From: DrumSource{Sample: "ring"}}}},
+		{"the engine's open hat", map[string]Drum{"oh": {Decay: 3}, "hh": {From: DrumSource{Sample: "still"}}}},
+	} {
+		open, choked := after(c.kit, "oh ~ ~ ~"), after(c.kit, "oh hh ~ ~")
+		if open < 0.01 || choked > open/10 {
+			t.Errorf("%s rings at %.4f, and at %.4f after the closed hat", c.name, open, choked)
+		}
+	}
+}
