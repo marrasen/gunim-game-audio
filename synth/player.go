@@ -761,9 +761,13 @@ func (t *track) playRecording(pt *patch, d *drum, key int, n note) {
 // engine's drums take them: on pt's bank where it has the drum, or else
 // on the engine's.
 func (t *track) playDrum(pt *patch, d drum, vel, pan, pitch float32, dur int64, tune float32) {
+	key := d.note()
+	if t.sf != nil {
+		chokeOpen(t.hs, t.sf, key, &d, false)
+	}
 	if d.kind == recorded {
 		if t.sf != nil {
-			t.playRecording(pt, &d, 0, note{pitch: tune, vel: vel, pan: pan, gate: fontDrumGate})
+			t.playRecording(pt, &d, key, note{pitch: float32(key) + tune, vel: vel, pan: pan, gate: fontDrumGate})
 		}
 		return
 	}
@@ -803,6 +807,8 @@ func (t *track) playFontDrum(pt *patch, d drum, vel, pan, pitch, tune float32) b
 		v.fine = d.fine + float64(tune)
 		if d.prog >= 0 {
 			v.fine += float64(pitch) - float64(key)
+		} else {
+			v.struck = d.note()
 		}
 		v.gainBy = float64(pt.gain * d.gain)
 		l, r := panGains(min(max(float32(regions[i].Pan+d.Pan)+pan, -1), 1))
