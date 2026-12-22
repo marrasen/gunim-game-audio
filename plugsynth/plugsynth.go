@@ -192,8 +192,8 @@ var Descriptor = plug.Descriptor{
 			Help: "Makes every note sing a vowel: a, e, i, o or u. Patch uses the sound's own vowel, if it has one."},
 		{ID: ModID, Name: "Mod wheel", Max: 1, Flags: plug.Automatable, Format: percent,
 			Help: "Acts as a mod wheel for every note, added to each note's own. Most sounds answer it with vibrato."},
-		{ID: PressureID, Name: "Pressure", Max: 1, Flags: plug.Automatable, Format: percent,
-			Help: "Acts as key pressure for every note, added to each note's own. Most sounds answer it by getting " +
+		{ID: PressureID, Name: "Aftertouch", Max: 1, Flags: plug.Automatable, Format: percent,
+			Help: "Acts as aftertouch for every note, added to each note's own. Most sounds answer it by getting " +
 				"louder, and many by getting brighter too."},
 		{ID: AheadVelID, Name: "Velocity", Max: 1, Default: 1, Flags: plug.Automatable, Format: percent,
 			Help: "How hard the swell and the grace note play, as a share of their note's velocity."},

@@ -393,7 +393,7 @@ func (e *patchEditor) build() {
 			add(c)
 			e.flow.keys[len(e.flow.keys)-1] = fmt.Sprintf("lfo %d", e.lfoIDs[i])
 		}
-		add(e.voiceCard(), e.playCard(), e.answerCard("MOD WHEEL", answerMod), e.answerCard("PRESSURE", answerPressure),
+		add(e.voiceCard(), e.playCard(), e.answerCard("MOD WHEEL", answerMod), e.answerCard("AFTERTOUCH", answerPressure),
 			e.answerCard("TIMBRE", answerTimbre), e.chipCard(), e.arpCard())
 	}
 }
@@ -778,7 +778,7 @@ func (e *patchEditor) answerCard(name string, c answer) *plugui.Section {
 		return k(n, lo, hi, 0, func(pt *synth.Patch) float64 { r := read(pt); return *field(&r) },
 			func(pt *synth.Patch, v float64) { *field(at(pt)) = v })
 	}
-	full := [...]string{answerMod: "with the mod wheel all the way up", answerPressure: "at full key pressure",
+	full := [...]string{answerMod: "with the mod wheel all the way up", answerPressure: "at full aftertouch",
 		answerTimbre: "at full timbre"}[c]
 	return e.card(name,
 		f("Vibrato", 0, 2, func(r *synth.Response) *float64 { return &r.Vibrato }).shows(func(v float64) string { return fmt.Sprintf("%.2f st", v) }).
