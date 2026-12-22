@@ -54,7 +54,7 @@ func TestEveryPageShowsEverySound(t *testing.T) {
 		bank, group, name string
 		cards             []string
 	}{
-		{Library, "Leads", "Jupiter brass lead", []string{"SOUND", "OSC 1", "OSC 2", "FILTER", "AMP ENVELOPE", "MOD WHEEL", "PRESSURE", "TIMBRE", "CHIP", "ARPEGGIO"}},
+		{Library, "Leads", "Jupiter brass lead", []string{"SOUND", "OSC 1", "OSC 2", "FILTER", "AMP ENVELOPE", "MOD WHEEL", "AFTERTOUCH", "TIMBRE", "CHIP", "ARPEGGIO"}},
 		{Songs, "Wire Cathedral", "whisper", []string{"VOICE · sings a vowel", "PLAYS"}},
 		{GeneralMIDI, "Guitar", "Acoustic Guitar (nylon)", []string{"FILTER"}},
 		{GeneralMIDI, GMDrums, "TR-808 kit", []string{"KIT"}},
